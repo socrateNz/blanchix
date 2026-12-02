@@ -16,6 +16,8 @@ export async function GET() {
     commandeMinimale: settings.commandeMinimale,
     livraisonGratuiteActive: settings.livraisonGratuiteActive,
     livraisonGratuiteSeuil: settings.livraisonGratuiteSeuil,
+    prixUniqueActif: settings.prixUniqueActif,
+    prixUnique: settings.prixUnique,
   });
 }
 
@@ -23,6 +25,8 @@ const updateSchema = z.object({
   commandeMinimale: z.number().min(0).optional(),
   livraisonGratuiteActive: z.boolean().optional(),
   livraisonGratuiteSeuil: z.number().min(0).optional(),
+  prixUniqueActif: z.boolean().optional(),
+  prixUnique: z.number().int().min(0).optional(),
 });
 
 export async function PATCH(request: NextRequest) {
@@ -40,9 +44,18 @@ export async function PATCH(request: NextRequest) {
     commandeMinimale: settings.commandeMinimale,
     livraisonGratuiteActive: settings.livraisonGratuiteActive,
     livraisonGratuiteSeuil: settings.livraisonGratuiteSeuil,
+    prixUniqueActif: settings.prixUniqueActif,
+    prixUnique: settings.prixUnique,
   };
 
   Object.assign(settings, parsed.data);
+  // Garde-fou : un prix unique à 0 rendrait tout le catalogue gratuit.
+  if (settings.prixUniqueActif && !(settings.prixUnique > 0)) {
+    return NextResponse.json(
+      { error: "Le prix unique doit être supérieur à 0 FCFA pour être activé." },
+      { status: 400 }
+    );
+  }
   await settings.save();
 
   // Pas de cibleId : Settings est un singleton (_id "global", pas un ObjectId) — AuditLog.cible.id

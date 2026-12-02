@@ -8,7 +8,7 @@ import { createOrderSchema } from "@/schemas/order.schema";
 import { computeOrderTotals, type LigneArticle } from "@/services/pricing";
 import { generateOrderNumber } from "@/services/orderNumber";
 import { notifierBienvenue } from "@/services/notifications";
-import { getSettings } from "@/services/settings";
+import { getSettings, prixEffectif } from "@/services/settings";
 
 export async function POST(request: NextRequest) {
   const body = await request.json();
@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
 
   const data = parsed.data;
   await dbConnect();
+  const settings = await getSettings();
 
   // 1. Le catalogue et son prix sont TOUJOURS relus en base — jamais confiance au client.
   const catalogIds = data.articles.map((a) => a.catalogItemId);
@@ -39,7 +40,9 @@ export async function POST(request: NextRequest) {
     return {
       catalogItemId: doc._id,
       nom: doc.nom,
-      prixUnitaire: doc.prixUnitaire,
+      // Prix unique éventuel (Réglages) appliqué ici, côté serveur : c'est ce prix qui est
+      // facturé et enregistré dans la commande.
+      prixUnitaire: prixEffectif(doc.prixUnitaire, settings),
       quantite: a.quantite,
     };
   });
@@ -94,7 +97,6 @@ export async function POST(request: NextRequest) {
     prixUnitaire: a.prixUnitaire,
     quantite: a.quantite,
   }));
-  const settings = await getSettings();
   const totaux = computeOrderTotals(lignesTarifees, data.delai, zoneLivraison.prix, {
     active: settings.livraisonGratuiteActive,
     seuil: settings.livraisonGratuiteSeuil,

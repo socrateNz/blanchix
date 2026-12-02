@@ -8,6 +8,10 @@ const SettingsSchema = new Schema(
     commandeMinimale: { type: Number, default: 0 },
     livraisonGratuiteActive: { type: Boolean, default: false },
     livraisonGratuiteSeuil: { type: Number, default: 0 },
+    // Prix unique : quand actif, TOUS les articles du catalogue sont vendus à prixUnique, sans
+    // toucher aux prix individuels enregistrés (qui reviennent dès la désactivation).
+    prixUniqueActif: { type: Boolean, default: false },
+    prixUnique: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

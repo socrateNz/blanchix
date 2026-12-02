@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { api } from "@/lib/axios";
@@ -17,13 +18,59 @@ interface Article {
   ordreAffichage: number;
 }
 
-const FORM_VIDE = { nom: "", prixUnitaire: "", categorie: "", ordreAffichage: "" };
+const FORM_VIDE = { nom: "", prixUnitaire: "", categorie: "" };
+
+const comparerNoms = (a: Article, b: Article) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base", numeric: true });
+
+// Tri de l'affichage admin uniquement — le catalogue client, lui, est toujours alphabétique.
+const TRIS = {
+  "nom-asc": { label: "Nom (A → Z)", comparer: comparerNoms },
+  "nom-desc": { label: "Nom (Z → A)", comparer: (a: Article, b: Article) => comparerNoms(b, a) },
+  "prix-asc": { label: "Prix croissant", comparer: (a: Article, b: Article) => a.prixUnitaire - b.prixUnitaire || comparerNoms(a, b) },
+  "prix-desc": { label: "Prix décroissant", comparer: (a: Article, b: Article) => b.prixUnitaire - a.prixUnitaire || comparerNoms(a, b) },
+  categorie: {
+    label: "Catégorie",
+    comparer: (a: Article, b: Article) =>
+      (a.categorie || "~").localeCompare(b.categorie || "~", "fr", { sensitivity: "base" }) || comparerNoms(a, b),
+  },
+  statut: { label: "Actifs d'abord", comparer: (a: Article, b: Article) => Number(b.actif) - Number(a.actif) || comparerNoms(a, b) },
+} as const;
+type Tri = keyof typeof TRIS;
+const CLE_TRI = "blanchix-admin-tri-catalogue";
 
 export default function AdminCataloguePage() {
   const queryClient = useQueryClient();
   const [nouveau, setNouveau] = useState(FORM_VIDE);
   const [editionId, setEditionId] = useState<string | null>(null);
-  const [editionForm, setEditionForm] = useState({ nom: "", prixUnitaire: "", categorie: "", ordreAffichage: "" });
+  const [editionForm, setEditionForm] = useState(FORM_VIDE);
+  const [tri, setTri] = useState<Tri>("nom-asc");
+
+  // Dernier tri choisi, mémorisé sur cet appareil (confort uniquement : sans stockage, tri par nom).
+  useEffect(() => {
+    try {
+      const memorise = localStorage.getItem(CLE_TRI);
+      if (memorise && memorise in TRIS) Promise.resolve().then(() => setTri(memorise as Tri));
+    } catch {
+      // Stockage indisponible (navigation privée…) : tri par défaut.
+    }
+  }, []);
+
+  function changerTri(valeur: Tri) {
+    setTri(valeur);
+    try {
+      localStorage.setItem(CLE_TRI, valeur);
+    } catch {
+      // idem
+    }
+  }
+
+  const { data: reglages } = useQuery({
+    queryKey: ["admin-reglages"],
+    queryFn: async () => {
+      const { data } = await api.get<{ prixUniqueActif: boolean; prixUnique: number }>("/admin/settings");
+      return data;
+    },
+  });
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-catalogue"],
@@ -41,7 +88,6 @@ export default function AdminCataloguePage() {
         nom: nouveau.nom,
         prixUnitaire: Number(nouveau.prixUnitaire),
         categorie: nouveau.categorie || undefined,
-        ordreAffichage: nouveau.ordreAffichage ? Number(nouveau.ordreAffichage) : undefined,
       });
     },
     onSuccess: () => {
@@ -56,7 +102,6 @@ export default function AdminCataloguePage() {
         nom: editionForm.nom,
         prixUnitaire: Number(editionForm.prixUnitaire),
         categorie: editionForm.categorie || undefined,
-        ordreAffichage: editionForm.ordreAffichage ? Number(editionForm.ordreAffichage) : undefined,
       });
     },
     onSuccess: () => {
@@ -85,7 +130,6 @@ export default function AdminCataloguePage() {
       nom: a.nom,
       prixUnitaire: String(a.prixUnitaire),
       categorie: a.categorie ?? "",
-      ordreAffichage: String(a.ordreAffichage),
     });
   }
 
@@ -125,14 +169,6 @@ export default function AdminCataloguePage() {
             onChange={(e) => setNouveau({ ...nouveau, categorie: e.target.value })}
           />
         </Field>
-        <Field label="Ordre" optional>
-          <input
-            className={`${inputClasses} w-20`}
-            type="number"
-            value={nouveau.ordreAffichage}
-            onChange={(e) => setNouveau({ ...nouveau, ordreAffichage: e.target.value })}
-          />
-        </Field>
         <Button type="submit" disabled={creation.isPending}>
           Ajouter
         </Button>
@@ -145,7 +181,42 @@ export default function AdminCataloguePage() {
         )}
       </form>
 
+      {reglages?.prixUniqueActif && (
+        <p className="rounded-xl border border-attente/40 bg-attente/10 px-4 py-3 font-body text-sm text-marine">
+          <strong>Prix unique actif :</strong> tous les articles sont actuellement vendus{" "}
+          {formatFCFA(reglages.prixUnique)} la pièce. Les prix ci-dessous sont conservés et reviendront à la
+          désactivation (
+          <Link href="/admin/reglages" className="font-semibold text-bleu hover:underline">
+            Réglages
+          </Link>
+          ).
+        </p>
+      )}
+
       {isLoading && <p className="font-body text-sm text-ardoise">Chargement…</p>}
+
+      {data && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-body text-sm text-ardoise">
+            {data.length} article{data.length > 1 ? "s" : ""} · {data.filter((a) => a.actif).length} actif
+            {data.filter((a) => a.actif).length > 1 ? "s" : ""} · affichés côté client par ordre alphabétique
+          </p>
+          <label className="flex items-center gap-2 whitespace-nowrap font-body text-sm text-ardoise">
+            Trier par
+            <select
+              className={`${inputClasses} w-auto`}
+              value={tri}
+              onChange={(e) => changerTri(e.target.value as Tri)}
+            >
+              {(Object.keys(TRIS) as Tri[]).map((t) => (
+                <option key={t} value={t}>
+                  {TRIS[t].label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       {data && (
         <div className="overflow-x-auto rounded-2xl border border-marine/12 bg-white shadow-sm">
@@ -155,13 +226,12 @@ export default function AdminCataloguePage() {
                 <th className="px-4 py-3">Nom</th>
                 <th className="px-4 py-3">Catégorie</th>
                 <th className="px-4 py-3 text-right">Prix</th>
-                <th className="px-4 py-3">Ordre</th>
                 <th className="px-4 py-3">Statut</th>
                 <th className="px-4 py-3">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {data.map((a) =>
+              {[...data].sort(TRIS[tri].comparer).map((a) =>
                 editionId === a.id ? (
                   <tr key={a.id} className="border-b border-ardoise/5 bg-brume/50">
                     <td className="px-4 py-2">
@@ -187,14 +257,6 @@ export default function AdminCataloguePage() {
                         onChange={(e) => setEditionForm({ ...editionForm, prixUnitaire: e.target.value })}
                       />
                     </td>
-                    <td className="px-4 py-2">
-                      <input
-                        className={inputClasses}
-                        type="number"
-                        value={editionForm.ordreAffichage}
-                        onChange={(e) => setEditionForm({ ...editionForm, ordreAffichage: e.target.value })}
-                      />
-                    </td>
                     <td className="px-4 py-2" colSpan={2}>
                       <div className="flex gap-2">
                         <Button
@@ -215,7 +277,6 @@ export default function AdminCataloguePage() {
                     <td className="px-4 py-3 text-encre">{a.nom}</td>
                     <td className="px-4 py-3 text-ardoise">{a.categorie || "—"}</td>
                     <td className="px-4 py-3 text-right font-mono">{formatFCFA(a.prixUnitaire)}</td>
-                    <td className="px-4 py-3 text-ardoise">{a.ordreAffichage}</td>
                     <td className="px-4 py-3">
                       <button
                         type="button"

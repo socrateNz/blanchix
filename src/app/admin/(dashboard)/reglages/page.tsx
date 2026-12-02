@@ -11,6 +11,8 @@ interface Reglages {
   commandeMinimale: number;
   livraisonGratuiteActive: boolean;
   livraisonGratuiteSeuil: number;
+  prixUniqueActif: boolean;
+  prixUnique: number;
 }
 
 export default function AdminReglagesPage() {
@@ -27,6 +29,8 @@ export default function AdminReglagesPage() {
   const [commandeMinimale, setCommandeMinimale] = useState("");
   const [livraisonGratuiteActive, setLivraisonGratuiteActive] = useState(false);
   const [livraisonGratuiteSeuil, setLivraisonGratuiteSeuil] = useState("");
+  const [prixUniqueActif, setPrixUniqueActif] = useState(false);
+  const [prixUnique, setPrixUnique] = useState("");
   const [chargeInitiale, setChargeInitiale] = useState(false);
 
   useEffect(() => {
@@ -37,6 +41,8 @@ export default function AdminReglagesPage() {
       setCommandeMinimale(String(data.commandeMinimale));
       setLivraisonGratuiteActive(data.livraisonGratuiteActive);
       setLivraisonGratuiteSeuil(String(data.livraisonGratuiteSeuil));
+      setPrixUniqueActif(data.prixUniqueActif);
+      setPrixUnique(data.prixUnique ? String(data.prixUnique) : "");
       setChargeInitiale(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -48,9 +54,16 @@ export default function AdminReglagesPage() {
         commandeMinimale: Number(commandeMinimale),
         livraisonGratuiteActive,
         livraisonGratuiteSeuil: Number(livraisonGratuiteSeuil),
+        prixUniqueActif,
+        prixUnique: Number(prixUnique) || 0,
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-reglages"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-reglages"] });
+      // Le catalogue (admin et client) affiche le prix unique : à recharger aussi.
+      queryClient.invalidateQueries({ queryKey: ["admin-catalogue"] });
+      queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    },
   });
 
   // Rattrapage ponctuel : attribue les points de fidélité aux commandes déjà confirmées avant
@@ -128,6 +141,44 @@ export default function AdminReglagesPage() {
             </div>
           </div>
 
+          <div className="border-t border-ardoise/10 pt-5">
+            <label className="flex items-center gap-2 font-body text-sm font-semibold text-marine">
+              <input
+                type="checkbox"
+                checked={prixUniqueActif}
+                onChange={(e) => setPrixUniqueActif(e.target.checked)}
+                className="h-4 w-4 rounded border-ardoise/30 text-bleu focus:ring-2 focus:ring-bleu/30"
+              />
+              Prix unique pour tout le catalogue
+            </label>
+            <p className="mt-1 font-body text-xs text-ardoise">
+              Si activé, chaque article du catalogue est vendu à ce prix, quel que soit son prix habituel (ex.
+              opération « tout à 500 FCFA »). Les prix de chaque article restent enregistrés et reviennent dès que
+              vous décochez. S&apos;applique aux nouvelles commandes uniquement ; les articles hors catalogue
+              gardent leur prix à confirmer.
+            </p>
+            <div className="mt-3 max-w-xs">
+              <Field label="Prix de chaque article (FCFA)">
+                <input
+                  className={inputClasses}
+                  type="number"
+                  min={1}
+                  step={1}
+                  disabled={!prixUniqueActif}
+                  required={prixUniqueActif}
+                  value={prixUnique}
+                  onChange={(e) => setPrixUnique(e.target.value)}
+                />
+              </Field>
+            </div>
+            {prixUniqueActif && Number(prixUnique) > 0 && (
+              <p className="mt-2 font-body text-xs font-semibold text-attente">
+                Après enregistrement, tous les articles seront affichés et facturés{" "}
+                {Number(prixUnique).toLocaleString("fr-FR")} FCFA la pièce.
+              </p>
+            )}
+          </div>
+
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={enregistrement.isPending}>
               Enregistrer
@@ -138,7 +189,9 @@ export default function AdminReglagesPage() {
             {enregistrement.isError && (
               <span className="font-body text-sm text-alerte">
                 {isAxiosError(enregistrement.error) && enregistrement.error.response?.data?.error
-                  ? JSON.stringify(enregistrement.error.response.data.error)
+                  ? typeof enregistrement.error.response.data.error === "string"
+                    ? enregistrement.error.response.data.error
+                    : JSON.stringify(enregistrement.error.response.data.error)
                   : "Impossible d'enregistrer."}
               </span>
             )}
