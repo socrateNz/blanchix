@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongodb";
-import { getSettings } from "@/services/settings";
+import { configDelais, getSettings } from "@/services/settings";
 
 // Lecture publique — le client a besoin de ces valeurs pour afficher "minimum X FCFA" /
 // "livraison offerte dès Y FCFA" pendant le tunnel de commande, avant même d'être authentifié.
@@ -12,5 +12,6 @@ export async function GET() {
     commandeMinimale: settings.commandeMinimale,
     livraisonGratuiteActive: settings.livraisonGratuiteActive,
     livraisonGratuiteSeuil: settings.livraisonGratuiteSeuil,
+    delais: configDelais(settings),
   });
 }

@@ -165,7 +165,7 @@ export default function StepPaiement() {
   const totaux = computeOrderTotals(state.articles, state.delai ?? "standard", zoneLivraison?.prix ?? 0, {
     active: settings?.livraisonGratuiteActive ?? false,
     seuil: settings?.livraisonGratuiteSeuil ?? 0,
-  });
+  }, settings?.delais);
 
   return (
     <div className="flex flex-col gap-6">

@@ -9,7 +9,8 @@ import { api } from "@/lib/axios";
 import { useCommande } from "@/context/useCommande";
 import type { AdresseDraft } from "@/context/commandeReducer";
 import { formatZoneAdresse } from "@/lib/adresse";
-import { DELAI_LABELS, MAJORATION_DELAI_TAUX, type Delai } from "@/lib/pricing-constants";
+import { DELAIS, DELAIS_PAR_DEFAUT, DELAI_LABELS, type Delai } from "@/lib/pricing-constants";
+import { useSettings } from "@/hooks/useSettings";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import AdresseFields from "@/components/commander/AdresseFields";
@@ -27,13 +28,13 @@ interface AdresseEnregistree {
   parDefaut?: boolean;
 }
 
-// Du moins cher au plus rapide : Standard (sélectionné par défaut) en premier.
-const DELAIS: Delai[] = ["standard", "express", "premium"];
 
 export default function StepCollecte() {
   const { state, dispatch, hydrated } = useCommande();
   const router = useRouter();
   const { data: session, status: statutSession } = useSession();
+  // Durées et majorations configurées par l'admin (Réglages) ; valeurs par défaut le temps du chargement.
+  const delais = useSettings().data?.delais ?? DELAIS_PAR_DEFAUT;
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -182,8 +183,9 @@ export default function StepCollecte() {
       <div>
         <span className="font-body text-sm font-semibold text-marine">Délai de traitement</span>
         <div className="mt-2 grid grid-cols-3 gap-3">
+          {/* Du moins cher au plus rapide : Standard (sélectionné par défaut) en premier. */}
           {DELAIS.map((d) => {
-            const taux = MAJORATION_DELAI_TAUX[d];
+            const taux = delais[d].majorationPourcent;
             return (
               <button
                 key={d}
@@ -194,9 +196,9 @@ export default function StepCollecte() {
                 }`}
               >
                 <p className="font-display text-sm font-bold text-marine">{DELAI_LABELS[d].label}</p>
-                <p className="font-mono text-xs text-ardoise">{DELAI_LABELS[d].duree}</p>
+                <p className="font-mono text-xs text-ardoise">{delais[d].duree}</p>
                 <p className="mt-1 font-body text-[11px] text-ardoise/70">
-                  {taux === 0 ? "Tarif de base" : `+${Math.round(taux * 100)}%`}
+                  {taux === 0 ? "Tarif de base" : `+${taux}%`}
                 </p>
               </button>
             );

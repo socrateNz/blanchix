@@ -3,7 +3,7 @@ import { z } from "zod";
 import { dbConnect } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/apiAuth";
 import { logAudit } from "@/services/audit";
-import { getSettings } from "@/services/settings";
+import { configDelais, getSettings } from "@/services/settings";
 
 export async function GET() {
   const { reponse } = await requireAdmin();
@@ -18,8 +18,14 @@ export async function GET() {
     livraisonGratuiteSeuil: settings.livraisonGratuiteSeuil,
     prixUniqueActif: settings.prixUniqueActif,
     prixUnique: settings.prixUnique,
+    delais: configDelais(settings),
   });
 }
+
+const configDelaiSchema = z.object({
+  duree: z.string().trim().min(1, "La durée est requise.").max(30),
+  majorationPourcent: z.number().int().min(0).max(500),
+});
 
 const updateSchema = z.object({
   commandeMinimale: z.number().min(0).optional(),
@@ -27,6 +33,9 @@ const updateSchema = z.object({
   livraisonGratuiteSeuil: z.number().min(0).optional(),
   prixUniqueActif: z.boolean().optional(),
   prixUnique: z.number().int().min(0).optional(),
+  delais: z
+    .object({ standard: configDelaiSchema, express: configDelaiSchema, premium: configDelaiSchema })
+    .optional(),
 });
 
 export async function PATCH(request: NextRequest) {
@@ -35,7 +44,9 @@ export async function PATCH(request: NextRequest) {
 
   const parsed = updateSchema.safeParse(await request.json());
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    // Premier message lisible (affiché tel quel dans la page Réglages) plutôt que l'objet brut.
+    const probleme = parsed.error.issues[0];
+    return NextResponse.json({ error: probleme?.message ?? "Valeurs invalides." }, { status: 400 });
   }
 
   await dbConnect();
@@ -46,6 +57,7 @@ export async function PATCH(request: NextRequest) {
     livraisonGratuiteSeuil: settings.livraisonGratuiteSeuil,
     prixUniqueActif: settings.prixUniqueActif,
     prixUnique: settings.prixUnique,
+    delais: configDelais(settings),
   };
 
   Object.assign(settings, parsed.data);

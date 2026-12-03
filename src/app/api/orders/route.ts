@@ -8,7 +8,7 @@ import { createOrderSchema } from "@/schemas/order.schema";
 import { computeOrderTotals, type LigneArticle } from "@/services/pricing";
 import { generateOrderNumber } from "@/services/orderNumber";
 import { notifierBienvenue } from "@/services/notifications";
-import { getSettings, prixEffectif } from "@/services/settings";
+import { configDelais, getSettings, prixEffectif } from "@/services/settings";
 
 export async function POST(request: NextRequest) {
   const body = await request.json();
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
   const totaux = computeOrderTotals(lignesTarifees, data.delai, zoneLivraison.prix, {
     active: settings.livraisonGratuiteActive,
     seuil: settings.livraisonGratuiteSeuil,
-  });
+  }, configDelais(settings));
 
   if (totaux.sousTotal < settings.commandeMinimale) {
     return NextResponse.json(

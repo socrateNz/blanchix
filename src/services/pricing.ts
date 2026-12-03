@@ -1,4 +1,4 @@
-import { MAJORATION_DELAI_TAUX, type Delai } from "@/lib/pricing-constants";
+import { DELAIS_PAR_DEFAUT, type ConfigDelais, type Delai } from "@/lib/pricing-constants";
 
 export interface LigneArticle {
   prixUnitaire: number;
@@ -32,12 +32,13 @@ export function computeOrderTotals(
   articles: LigneArticle[],
   delai: Delai,
   fraisLivraisonBase: number,
-  livraisonGratuite: LivraisonGratuiteConfig
+  livraisonGratuite: LivraisonGratuiteConfig,
+  delais: ConfigDelais = DELAIS_PAR_DEFAUT
 ): OrderTotals {
   const sousTotal = articles.reduce((sum, a) => sum + a.prixUnitaire * a.quantite, 0);
   const livraisonOfferte = livraisonGratuite.active && sousTotal >= livraisonGratuite.seuil;
   const fraisLivraison = livraisonOfferte ? 0 : fraisLivraisonBase;
-  const majorationDelai = Math.round(sousTotal * MAJORATION_DELAI_TAUX[delai]);
+  const majorationDelai = Math.round((sousTotal * (delais[delai]?.majorationPourcent ?? 0)) / 100);
   const reduction = 0; // Pas de programme de fidélité en phase 1.
   const total = sousTotal + fraisLivraison + majorationDelai - reduction;
 

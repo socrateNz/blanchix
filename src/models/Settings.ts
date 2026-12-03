@@ -12,6 +12,21 @@ const SettingsSchema = new Schema(
     // toucher aux prix individuels enregistrés (qui reviennent dès la désactivation).
     prixUniqueActif: { type: Boolean, default: false },
     prixUnique: { type: Number, default: 0, min: 0 },
+    // Délais de traitement : durée affichée au client et majoration en % du sous-total.
+    delais: {
+      standard: {
+        duree: { type: String, default: "5 jours", trim: true },
+        majorationPourcent: { type: Number, default: 0, min: 0 },
+      },
+      express: {
+        duree: { type: String, default: "24 h", trim: true },
+        majorationPourcent: { type: Number, default: 20, min: 0 },
+      },
+      premium: {
+        duree: { type: String, default: "12 h", trim: true },
+        majorationPourcent: { type: Number, default: 50, min: 0 },
+      },
+    },
   },
   { timestamps: true }
 );

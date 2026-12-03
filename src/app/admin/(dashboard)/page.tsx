@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dbConnect } from "@/lib/mongodb";
 import { getDashboard } from "@/services/dashboard";
+import { configDelais, getSettings } from "@/services/settings";
 import { formatFCFA } from "@/lib/utils";
 import { DELAI_LABELS, type Delai } from "@/lib/pricing-constants";
 import { STATUT_COMMANDE_AFFICHE_LABELS, deriveStatutCommandeAffiche, type OrderStatus } from "@/lib/orderStatuses";
@@ -22,7 +23,8 @@ const FORMAT_DATE = new Intl.DateTimeFormat("fr-FR", {
 
 export default async function AdminDashboardPage() {
   await dbConnect();
-  const d = await getDashboard();
+  const [d, settings] = await Promise.all([getDashboard(), getSettings()]);
+  const delais = configDelais(settings);
   const { courant, precedent } = d.mois;
   const t = d.aTraiter;
   const totalATraiter = Object.values(t).reduce((s, l) => s + l.nombre, 0);
@@ -171,7 +173,7 @@ export default async function AdminDashboardPage() {
             vide="Aucune commande confirmée sur la période."
             lignes={(["standard", "express", "premium"] as Delai[]).map((delai) => {
               const n = d.parDelai30j.find((x) => x.delai === delai)?.commandes ?? 0;
-              return { libelle: `${DELAI_LABELS[delai].label} (${DELAI_LABELS[delai].duree})`, valeur: n, affichage: String(n) };
+              return { libelle: `${DELAI_LABELS[delai].label} (${delais[delai].duree})`, valeur: n, affichage: String(n) };
             })}
           />
           <div className="mt-5 border-t border-ardoise/10 pt-4">

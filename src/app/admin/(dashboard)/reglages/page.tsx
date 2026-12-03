@@ -6,6 +6,7 @@ import { isAxiosError } from "axios";
 import { api } from "@/lib/axios";
 import Field, { inputClasses } from "@/components/ui/Field";
 import Button from "@/components/ui/Button";
+import { DELAIS, DELAI_LABELS, type ConfigDelais, type Delai } from "@/lib/pricing-constants";
 
 interface Reglages {
   commandeMinimale: number;
@@ -13,7 +14,11 @@ interface Reglages {
   livraisonGratuiteSeuil: number;
   prixUniqueActif: boolean;
   prixUnique: number;
+  delais: ConfigDelais;
 }
+
+// Saisie en texte (champ vide autorisé pendant la frappe), convertie à l'enregistrement.
+type DelaisSaisis = Record<Delai, { duree: string; majorationPourcent: string }>;
 
 export default function AdminReglagesPage() {
   const queryClient = useQueryClient();
@@ -31,6 +36,7 @@ export default function AdminReglagesPage() {
   const [livraisonGratuiteSeuil, setLivraisonGratuiteSeuil] = useState("");
   const [prixUniqueActif, setPrixUniqueActif] = useState(false);
   const [prixUnique, setPrixUnique] = useState("");
+  const [delais, setDelais] = useState<DelaisSaisis | null>(null);
   const [chargeInitiale, setChargeInitiale] = useState(false);
 
   useEffect(() => {
@@ -43,6 +49,11 @@ export default function AdminReglagesPage() {
       setLivraisonGratuiteSeuil(String(data.livraisonGratuiteSeuil));
       setPrixUniqueActif(data.prixUniqueActif);
       setPrixUnique(data.prixUnique ? String(data.prixUnique) : "");
+      setDelais(
+        Object.fromEntries(
+          DELAIS.map((d) => [d, { duree: data.delais[d].duree, majorationPourcent: String(data.delais[d].majorationPourcent) }])
+        ) as DelaisSaisis
+      );
       setChargeInitiale(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,6 +67,11 @@ export default function AdminReglagesPage() {
         livraisonGratuiteSeuil: Number(livraisonGratuiteSeuil),
         prixUniqueActif,
         prixUnique: Number(prixUnique) || 0,
+        ...(delais && {
+          delais: Object.fromEntries(
+            DELAIS.map((d) => [d, { duree: delais[d].duree.trim(), majorationPourcent: Number(delais[d].majorationPourcent) || 0 }])
+          ),
+        }),
       });
     },
     onSuccess: () => {
@@ -63,6 +79,7 @@ export default function AdminReglagesPage() {
       // Le catalogue (admin et client) affiche le prix unique : à recharger aussi.
       queryClient.invalidateQueries({ queryKey: ["admin-catalogue"] });
       queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
   });
 
@@ -140,6 +157,50 @@ export default function AdminReglagesPage() {
               </Field>
             </div>
           </div>
+
+          {delais && (
+            <div className="border-t border-ardoise/10 pt-5">
+              <h2 className="font-body text-sm font-semibold text-marine">Délais de traitement</h2>
+              <p className="mt-1 font-body text-xs text-ardoise">
+                Durée annoncée au client et majoration appliquée au sous-total des articles pour chaque formule.
+                S&apos;applique aux nouvelles commandes uniquement.
+              </p>
+              <div className="mt-3 flex flex-col gap-3">
+                {DELAIS.map((d) => (
+                  <div key={d} className="grid grid-cols-[6rem_1fr_7rem] items-end gap-3 sm:grid-cols-[7rem_12rem_8rem]">
+                    <span className="pb-2.5 font-display text-sm font-bold text-marine">{DELAI_LABELS[d].label}</span>
+                    <Field label="Durée affichée">
+                      <input
+                        className={inputClasses}
+                        value={delais[d].duree}
+                        maxLength={30}
+                        required
+                        placeholder="Ex. 24 h, 3 jours"
+                        onChange={(e) => setDelais({ ...delais, [d]: { ...delais[d], duree: e.target.value } })}
+                      />
+                    </Field>
+                    <Field label="Majoration (%)">
+                      <input
+                        className={inputClasses}
+                        type="number"
+                        min={0}
+                        max={500}
+                        step={1}
+                        required
+                        value={delais[d].majorationPourcent}
+                        onChange={(e) =>
+                          setDelais({ ...delais, [d]: { ...delais[d], majorationPourcent: e.target.value } })
+                        }
+                      />
+                    </Field>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 font-body text-xs text-ardoise">
+                0 % = tarif de base. Ex. 20 % sur 5 000 FCFA d&apos;articles = 1 000 FCFA de majoration.
+              </p>
+            </div>
+          )}
 
           <div className="border-t border-ardoise/10 pt-5">
             <label className="flex items-center gap-2 font-body text-sm font-semibold text-marine">
