@@ -22,6 +22,7 @@ import Button, { buttonClasses } from "@/components/ui/Button";
 import { inputClasses } from "@/components/ui/Field";
 import StatutBadge from "@/components/admin/StatutBadge";
 import AssignerLivreurDialog from "@/components/admin/AssignerLivreurDialog";
+import ImprimerTicketButton from "@/components/admin/ImprimerTicketButton";
 import {
   MOYEN_PAIEMENT_LABELS,
   STATUT_PAIEMENT_LABELS,
@@ -134,6 +135,28 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
     .filter((ligne) => ligne !== null)
     .join("\n");
 
+  const moyenPaiement = data.paiement?.methode ?? data.paiements[data.paiements.length - 1]?.methode;
+  const ticket = {
+    numero: data.numero,
+    createdAt: data.createdAt,
+    client: data.client,
+    articles: data.articles,
+    articlesPersonnalises: data.articlesPersonnalises,
+    delaiLabel: DELAI_LABELS[data.delai]?.label ?? data.delai,
+    collecte: formatZoneAdresse(data.adresseCollecte),
+    livraison: formatZoneAdresse(data.adresseLivraison),
+    instructionsCollecte: data.adresseCollecte.instructions,
+    instructionsLivraison: data.adresseLivraison.instructions,
+    notesClient: data.notesClient,
+    sousTotal: data.sousTotal,
+    fraisLivraison: data.fraisLivraison,
+    majorationDelai: data.majorationDelai,
+    reduction: data.reduction,
+    total: data.total,
+    paiementLabel: STATUT_PAIEMENT_AFFICHE_LABELS[deriveStatutPaiementAffiche(data)].label,
+    moyenPaiementLabel: moyenPaiement ? (MOYEN_PAIEMENT_LABELS[moyenPaiement] ?? moyenPaiement) : undefined,
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -192,6 +215,7 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
           >
             Vérifier le paiement
           </Button>
+          <ImprimerTicketButton commande={ticket} />
           {peutAnnuler && (
             <Button
               type="button"

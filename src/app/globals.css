@@ -117,3 +117,25 @@ h3 {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 }
+
+/* Thèmes festifs (src/components/layout/DecorationFestive.tsx) */
+@keyframes fete-chute {
+  from {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(var(--derive, 0px), 110vh, 0) rotate(360deg);
+  }
+}
+.fete-particule {
+  position: absolute;
+  top: 0;
+  line-height: 1;
+  will-change: transform;
+  animation: fete-chute linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fete-particule {
+    display: none;
+  }
+}
