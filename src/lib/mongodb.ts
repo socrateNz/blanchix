@@ -31,6 +31,13 @@ export async function dbConnect(): Promise<typeof mongoose> {
     });
   }
 
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (err) {
+    // Sans ce reset, la promesse rejetée resterait en cache : plus aucune tentative de
+    // reconnexion jusqu'au redémarrage du serveur, même une fois Atlas de nouveau joignable.
+    cached.promise = null;
+    throw err;
+  }
   return cached.conn;
 }

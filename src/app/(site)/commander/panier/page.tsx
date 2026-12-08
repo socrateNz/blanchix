@@ -187,7 +187,7 @@ export default function StepPanier() {
             return (
               <div key={item.id} className="flex items-center justify-between py-3">
                 <div>
-                  <p className="font-body text-sm font-semibold text-encre">{item.nom}</p>
+                  <p className="font-body text-sm font-semibold text-encre first-letter:uppercase">{item.nom}</p>
                   <p className="font-mono text-xs text-ardoise">{formatFCFA(item.prixUnitaire)}</p>
                 </div>
                 <div className="flex items-center gap-3 font-mono">

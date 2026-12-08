@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Package, ChevronRight } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { Package, ChevronRight, PackageSearch } from "lucide-react";
 import { api } from "@/lib/axios";
 import { formatFCFA } from "@/lib/utils";
 import { STATUT_LABELS, type OrderStatus } from "@/lib/orderStatuses";
@@ -28,13 +29,17 @@ const CHIP_TONES: Record<string, string> = {
 };
 
 export default function SuiviPage() {
+  const { status } = useSession();
   const { data, isLoading, isError } = useQuery({
     queryKey: ["mes-commandes"],
     queryFn: async () => {
       const { data } = await api.get<CommandeResume[]>("/mes-commandes");
       return data;
     },
+    // Visiteur non connecté : pas de requête vouée à l'échec (et à 3 nouvelles tentatives).
+    enabled: status === "authenticated",
   });
+  const chargement = status === "loading" || (status === "authenticated" && isLoading);
 
   return (
     <main className="min-h-screen bg-brume pb-10 pt-24 sm:pb-14 sm:pt-28">
@@ -43,8 +48,32 @@ export default function SuiviPage() {
         <p className="mt-1 font-body text-sm text-ardoise">L&apos;historique et le statut de toutes vos commandes.</p>
 
         <div className="mt-6 flex flex-col gap-3">
-          {isLoading && <p className="font-body text-sm text-ardoise">Chargement…</p>}
-          {isError && <p className="font-body text-sm text-alerte">Connectez-vous pour voir vos commandes.</p>}
+          {chargement &&
+            [0, 1, 2].map((i) => (
+              <div key={i} className="h-[76px] animate-pulse rounded-2xl bg-white/70 ring-1 ring-marine/5" />
+            ))}
+          {status === "unauthenticated" && (
+            <Card className="flex flex-col items-center px-6 py-10 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-bleu/10 text-bleu">
+                <PackageSearch className="h-6 w-6" strokeWidth={1.8} />
+              </span>
+              <h2 className="mt-4 font-display text-lg font-bold text-marine">Connectez-vous pour suivre vos commandes</h2>
+              <p className="mt-1 max-w-sm font-body text-sm text-ardoise">
+                Utilisez l&apos;email donné lors de votre commande : nous vous envoyons un code de connexion.
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <Link href="/connexion" className={buttonClasses("primary")}>
+                  Se connecter
+                </Link>
+                <Link href="/commander" className={buttonClasses("ghost")}>
+                  Commander
+                </Link>
+              </div>
+            </Card>
+          )}
+          {isError && (
+            <p className="font-body text-sm text-alerte">Impossible de charger vos commandes. Réessayez dans un instant.</p>
+          )}
           {data?.length === 0 && (
             <Card className="p-6 text-center">
               <p className="font-body text-sm text-ardoise">Vous n&apos;avez pas encore passé de commande.</p>

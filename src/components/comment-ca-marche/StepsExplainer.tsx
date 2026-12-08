@@ -3,11 +3,11 @@ import Container from "@/components/ui/Container";
 const ETAPES = [
   {
     titre: "Vous passez commande en ligne",
-    description: "Renseignez vos vêtements, votre adresse et le créneau qui vous arrange — en moins de 3 minutes.",
+    description: "Choisissez vos vêtements, indiquez votre adresse et le délai souhaité. Comptez deux minutes.",
   },
   {
     titre: "Nous récupérons votre linge",
-    description: "Un coursier Blanchix passe chez vous, au créneau de collecte que vous avez choisi.",
+    description: "Nous vous appelons pour convenir de l'heure, puis un coursier Blanchix passe chez vous.",
   },
   {
     titre: "Nous le lavons et le repassons",

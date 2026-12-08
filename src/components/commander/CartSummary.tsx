@@ -18,7 +18,7 @@ export default function CartSummary({
     <div className="flex flex-col gap-2">
       {articles.map((a) => (
         <div key={a.catalogItemId} className="flex justify-between font-body text-sm">
-          <span className="text-encre">
+          <span className="inline-block text-encre first-letter:uppercase">
             {a.nom} <span className="text-ardoise">× {a.quantite}</span>
           </span>
           <span className="font-mono text-ardoise">{formatFCFA(a.prixUnitaire * a.quantite)}</span>
