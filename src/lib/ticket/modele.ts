@@ -1,3 +1,5 @@
+import { MOYEN_VERSEMENT_LABELS, soldeCommande, type VersementLike } from "@/lib/paiement";
+
 /**
  * Ticket de caisse 80 mm (Xprinter XP-A160M et compatibles ESC/POS).
  *
@@ -34,6 +36,8 @@ export interface CommandeTicket {
   total: number;
   paiementLabel: string;
   moyenPaiementLabel?: string;
+  versements?: VersementLike[];
+  paiementStatut?: string | null;
 }
 
 // Montants sans l'espace fine insécable de toLocaleString("fr-FR"), que l'imprimante ne
@@ -48,6 +52,13 @@ const FORMAT_DATE = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  timeZone: "Africa/Douala",
+});
+
+const FORMAT_DATE_COURTE = new Intl.DateTimeFormat("fr-FR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "2-digit",
   timeZone: "Africa/Douala",
 });
 
@@ -98,6 +109,26 @@ export function construireTicket(c: CommandeTicket): LigneTicket[] {
   l.push({ type: "vide" });
   if (c.moyenPaiementLabel) l.push({ type: "colonnes", gauche: "Paiement", droite: c.moyenPaiementLabel });
   l.push({ type: "colonnes", gauche: "Statut", droite: c.paiementLabel, gras: true });
+
+  // Paiement en plusieurs fois : détail des versements et reste à payer.
+  const versements = c.versements ?? [];
+  if (versements.length) {
+    l.push({ type: "separateur" });
+    l.push({ type: "texte", texte: "Versements", gras: true });
+    for (const v of versements) {
+      const date = v.date ? FORMAT_DATE_COURTE.format(new Date(v.date)) : "";
+      l.push({
+        type: "colonnes",
+        gauche: `${date} ${MOYEN_VERSEMENT_LABELS[v.moyen ?? ""] ?? v.moyen ?? ""}`.trim(),
+        droite: montant(v.montant),
+      });
+    }
+  }
+  if (versements.length || c.paiementStatut === "reussi") {
+    const { paye, reste } = soldeCommande({ total: c.total, versements, paiement: { statut: c.paiementStatut } });
+    l.push({ type: "colonnes", gauche: "Total payé", droite: montant(paye) });
+    l.push({ type: "colonnes", gauche: "RESTE À PAYER", droite: montant(reste), gras: true });
+  }
   l.push({ type: "separateur" });
   l.push({ type: "centre", texte: "Merci de votre confiance !" });
   l.push({ type: "centre", texte: "Suivez votre commande sur blanchix.cm" });

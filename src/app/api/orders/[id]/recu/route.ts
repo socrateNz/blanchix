@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!order) {
     return NextResponse.json({ error: "Commande introuvable." }, { status: 404 });
   }
-  if (!order.paiement?.methode) {
+  if (!order.paiement?.methode && !order.versements?.length) {
     return NextResponse.json({ error: "Aucun reçu disponible avant confirmation du paiement." }, { status: 409 });
   }
 

@@ -27,14 +27,31 @@ function cleJour(date: Date) {
 // définition que le KPI historique (src/services/kpis.ts).
 const confirmee = { statut: { $in: STATUTS_PAYES } };
 
+// Montant réellement encaissé sur une commande (même règle que soldeCommande, src/lib/paiement.ts) :
+// somme des versements s'il y en a, sinon tout le total si le paiement est réussi, sinon 0.
+// Une commande remboursée n'a rien rapporté.
+const MONTANT_ENCAISSE = {
+  $cond: [
+    { $eq: ["$paiement.statut", "rembourse"] },
+    0,
+    {
+      $cond: [
+        { $gt: [{ $size: { $ifNull: ["$versements", []] } }, 0] },
+        { $sum: "$versements.montant" },
+        { $cond: [{ $eq: ["$paiement.statut", "reussi"] }, "$total", 0] },
+      ],
+    },
+  ],
+};
+
 async function totauxPeriode(debut: Date, fin: Date) {
-  const [r] = await Order.aggregate<{ ca: number; commandes: number }>([
+  const [r] = await Order.aggregate<{ ca: number; encaisse: number; commandes: number }>([
     { $match: { ...confirmee, createdAt: { $gte: debut, $lt: fin } } },
-    { $group: { _id: null, ca: { $sum: "$total" }, commandes: { $sum: 1 } } },
+    { $group: { _id: null, ca: { $sum: "$total" }, encaisse: { $sum: MONTANT_ENCAISSE }, commandes: { $sum: 1 } } },
   ]);
   const ca = r?.ca ?? 0;
   const commandes = r?.commandes ?? 0;
-  return { ca, commandes, panierMoyen: commandes ? Math.round(ca / commandes) : 0 };
+  return { ca, encaisse: r?.encaisse ?? 0, commandes, panierMoyen: commandes ? Math.round(ca / commandes) : 0 };
 }
 
 type CommandeCourte = { id: string; numero: string };
@@ -111,9 +128,12 @@ export async function getDashboard() {
       { $match: { createdAt: { $gte: debut30j }, statut: { $in: ["reussi", "echoue", "expire"] } } },
       { $group: { _id: "$statut", n: { $sum: 1 } } },
     ]),
+    // Reste à encaisser sur toutes les commandes confirmées (espèces à percevoir, acomptes…).
     Order.aggregate<{ montant: number; commandes: number }>([
-      { $match: { "paiement.methode": "espece", "paiement.statut": "a_percevoir", statut: { $nin: ["ANNULEE", "REMBOURSEE"] } } },
-      { $group: { _id: null, montant: { $sum: "$total" }, commandes: { $sum: 1 } } },
+      { $match: { ...confirmee, "paiement.statut": { $ne: "rembourse" } } },
+      { $project: { reste: { $subtract: ["$total", MONTANT_ENCAISSE] } } },
+      { $match: { reste: { $gt: 0 } } },
+      { $group: { _id: null, montant: { $sum: "$reste" }, commandes: { $sum: 1 } } },
     ]),
     aTraiter({ statut: "EN_ATTENTE_PAIEMENT", createdAt: { $lt: ilYaUneHeure } }),
     aTraiter({ statut: "COLLECTE_PLANIFIEE", livreurCollecte: null }),
@@ -175,7 +195,7 @@ export async function getDashboard() {
       tentatives: tentativesTerminees,
       taux: tentativesTerminees ? Math.round(((enLigne.reussi ?? 0) / tentativesTerminees) * 100) : null,
     },
-    especesAPercevoir: { montant: especes[0]?.montant ?? 0, commandes: especes[0]?.commandes ?? 0 },
+    resteAEncaisser: { montant: especes[0]?.montant ?? 0, commandes: especes[0]?.commandes ?? 0 },
     aTraiter: { paiementsEnAttente, collectesSansLivreur, livraisonsSansLivreur, prixAProposer, incidents },
     topArticles30j: topArticles.map((a) => ({ nom: a._id, quantite: a.quantite, ca: a.ca })),
     parZone30j: parZone.map((z) => ({ nom: z._id ?? "—", commandes: z.commandes, ca: z.ca })),

@@ -36,18 +36,31 @@ export default async function AdminDashboardPage() {
       <div>
         <h1 className="font-display text-2xl font-bold text-marine">Tableau de bord</h1>
         <p className="font-body text-sm text-ardoise">
-          Mois en cours, comparé à la même période du mois précédent. Chiffres basés sur les commandes confirmées
-          (payées ou en espèces), hors annulées et remboursées.
+          Mois en cours, comparé à la même période du mois précédent. Chiffre d&apos;affaires : commandes confirmées
+          (payées, acompte versé ou en espèces), hors annulées et remboursées. Encaissé : sommes réellement reçues
+          sur ces commandes.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <TuileKpi
           label="Chiffre d'affaires du mois"
           valeur={formatFCFA(courant.ca)}
           courant={courant.ca}
           precedent={precedent.ca}
           detail={`vs ${formatFCFA(precedent.ca)}`}
+        />
+        <TuileKpi
+          label="Encaissé sur le mois"
+          valeur={formatFCFA(courant.encaisse)}
+          courant={courant.encaisse}
+          precedent={precedent.encaisse}
+          detail={courant.ca ? `${Math.round((courant.encaisse / courant.ca) * 100)} % du chiffre d'affaires` : "Aucune commande"}
+        />
+        <TuileKpi
+          label="Reste à encaisser"
+          valeur={formatFCFA(d.resteAEncaisser.montant)}
+          detail={`${d.resteAEncaisser.commandes} commande(s), toutes périodes`}
         />
         <TuileKpi
           label="Commandes du mois"
@@ -62,13 +75,6 @@ export default async function AdminDashboardPage() {
           courant={courant.panierMoyen}
           precedent={precedent.panierMoyen}
           detail={`vs ${formatFCFA(precedent.panierMoyen)}`}
-        />
-        <TuileKpi
-          label="Nouveaux clients du mois"
-          valeur={String(d.nouveauxClients.courant)}
-          courant={d.nouveauxClients.courant}
-          precedent={d.nouveauxClients.precedent}
-          detail={`${d.clientsActifs30j} clients actifs sur 30 j`}
         />
       </div>
 
@@ -138,9 +144,11 @@ export default async function AdminDashboardPage() {
           detail={`${d.paiementsEnLigne30j.reussis} réussis sur ${d.paiementsEnLigne30j.tentatives}`}
         />
         <TuileKpi
-          label="Espèces à percevoir"
-          valeur={formatFCFA(d.especesAPercevoir.montant)}
-          detail={`${d.especesAPercevoir.commandes} commande(s)`}
+          label="Nouveaux clients du mois"
+          valeur={String(d.nouveauxClients.courant)}
+          courant={d.nouveauxClients.courant}
+          precedent={d.nouveauxClients.precedent}
+          detail={`${d.clientsActifs30j} clients actifs sur 30 j`}
         />
       </div>
 

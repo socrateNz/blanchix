@@ -56,6 +56,19 @@ const AdresseCommandeSchema = new Schema(
   { _id: false }
 );
 
+// Paiement en plusieurs fois, enregistré par l'admin (acompte à la collecte, solde à la
+// livraison…). Le reste à payer se déduit toujours de total − somme des versements, jamais
+// stocké, pour ne jamais pouvoir diverger.
+export const MOYENS_VERSEMENT = ["espece", "mobile_money", "virement", "autre"] as const;
+
+const VersementSchema = new Schema({
+  montant: { type: Number, required: true, min: 1 },
+  moyen: { type: String, enum: MOYENS_VERSEMENT, required: true },
+  date: { type: Date, default: Date.now, required: true },
+  note: { type: String, trim: true, maxlength: 200 },
+  enregistrePar: { type: Schema.Types.ObjectId, ref: "User", default: null },
+});
+
 const OrderSchema = new Schema(
   {
     numero: { type: String, required: true, unique: true },
@@ -103,6 +116,7 @@ const OrderSchema = new Schema(
       montant: { type: Number, default: null },
       dateMaj: { type: Date, default: null },
     },
+    versements: { type: [VersementSchema], default: [] },
     confirmation: { type: Schema.Types.Mixed, default: {} },
     recuPdfUrl: { type: String, default: null },
   },

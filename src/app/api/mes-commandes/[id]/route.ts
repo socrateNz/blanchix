@@ -23,5 +23,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Commande introuvable." }, { status: 404 });
   }
 
-  return NextResponse.json({ ...order, id: String(order._id) });
+  return NextResponse.json({
+    ...order,
+    id: String(order._id),
+    // Sans enregistrePar : l'identifiant de l'admin qui a saisi le versement ne regarde pas le client.
+    versements: ((order.versements ?? []) as { montant: number; moyen: string; date: Date }[]).map((v) => ({
+      montant: v.montant,
+      moyen: v.moyen,
+      date: v.date,
+    })),
+  });
 }

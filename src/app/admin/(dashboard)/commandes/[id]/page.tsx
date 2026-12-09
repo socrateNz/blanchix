@@ -23,6 +23,9 @@ import { inputClasses } from "@/components/ui/Field";
 import StatutBadge from "@/components/admin/StatutBadge";
 import AssignerLivreurDialog from "@/components/admin/AssignerLivreurDialog";
 import ImprimerTicketButton from "@/components/admin/ImprimerTicketButton";
+import VersementsCard, {
+  type VersementAdmin,
+} from "@/components/admin/VersementsCard";
 import {
   MOYEN_PAIEMENT_LABELS,
   STATUT_PAIEMENT_LABELS,
@@ -36,9 +39,26 @@ interface CommandeDetail {
   statut: OrderStatus;
   client: { nom: string; telephone: string; email: string } | null;
   articles: { nom: string; prixUnitaire: number; quantite: number }[];
-  articlesPersonnalises: { nom: string; quantiteEstimee: number; statut: string; prixPropose: number | null }[];
-  adresseCollecte: { zoneNom?: string; lieuDit?: string; quartier?: string; rue?: string; instructions?: string };
-  adresseLivraison: { zoneNom?: string; lieuDit?: string; quartier?: string; rue?: string; instructions?: string };
+  articlesPersonnalises: {
+    nom: string;
+    quantiteEstimee: number;
+    statut: string;
+    prixPropose: number | null;
+  }[];
+  adresseCollecte: {
+    zoneNom?: string;
+    lieuDit?: string;
+    quartier?: string;
+    rue?: string;
+    instructions?: string;
+  };
+  adresseLivraison: {
+    zoneNom?: string;
+    lieuDit?: string;
+    quartier?: string;
+    rue?: string;
+    instructions?: string;
+  };
   creneauCollecte: { date: string; plageHoraire: string } | null;
   creneauLivraison: { date: string; plageHoraire: string } | null;
   livreurCollecte: { nom: string; prenom?: string; whatsapp?: string } | null;
@@ -51,12 +71,27 @@ interface CommandeDetail {
   reduction: number;
   total: number;
   statusHistory: { statut: OrderStatus; date: string; commentaire?: string }[];
-  paiement?: { methode: string | null; statut: string | null; montant: number | null } | null;
-  paiements: { id: string; methode: string; montant: number; statut: string; referenceExterne?: string }[];
+  paiement?: {
+    methode: string | null;
+    statut: string | null;
+    montant: number | null;
+  } | null;
+  paiements: {
+    id: string;
+    methode: string;
+    montant: number;
+    statut: string;
+    referenceExterne?: string;
+  }[];
+  versements?: VersementAdmin[];
   createdAt: string;
 }
 
-export default function AdminCommandeDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminCommandeDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = use(params);
   const queryClient = useQueryClient();
   const [commentaire, setCommentaire] = useState("");
@@ -70,8 +105,13 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
   });
 
   const transition = useMutation({
-    mutationFn: async (action: "etape_suivante" | "annuler" | "rembourser" | "marquer_paye") => {
-      await api.patch(`/admin/orders/${id}`, { action, commentaire: commentaire || undefined });
+    mutationFn: async (
+      action: "etape_suivante" | "annuler" | "rembourser" | "marquer_paye",
+    ) => {
+      await api.patch(`/admin/orders/${id}`, {
+        action,
+        commentaire: commentaire || undefined,
+      });
     },
     onSuccess: () => {
       setCommentaire("");
@@ -84,38 +124,55 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
   // demandée pour cette page de détail.
   const verifierPaiement = useMutation({
     mutationFn: async () => {
-      const { data } = await api.patch<{ statut: OrderStatus; statutPaiement: string }>(`/admin/orders/${id}`, {
+      const { data } = await api.patch<{
+        statut: OrderStatus;
+        statutPaiement: string;
+      }>(`/admin/orders/${id}`, {
         action: "verifier_paiement",
       });
       return data;
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["admin-commande", id] });
-      window.alert(`Statut du paiement chez Codees : ${STATUT_PAIEMENT_LABELS[result.statutPaiement] ?? result.statutPaiement}`);
+      window.alert(
+        `Statut du paiement chez Codees : ${STATUT_PAIEMENT_LABELS[result.statutPaiement] ?? result.statutPaiement}`,
+      );
     },
   });
 
-  if (isLoading) return <p className="font-body text-sm text-ardoise">Chargement…</p>;
-  if (isError || !data) return <p className="font-body text-sm text-alerte">Commande introuvable.</p>;
+  if (isLoading)
+    return <p className="font-body text-sm text-ardoise">Chargement…</p>;
+  if (isError || !data)
+    return (
+      <p className="font-body text-sm text-alerte">Commande introuvable.</p>
+    );
 
   const prochaineEtape = PROCHAINE_ETAPE[data.statut];
   const peutAnnuler = STATUTS_ANNULABLES.includes(data.statut);
   const peutRembourser = STATUTS_REMBOURSABLES.includes(data.statut);
-  const peutMarquerPaye = data.paiement?.methode === "espece" && data.paiement?.statut === "a_percevoir";
+  const peutMarquerPaye =
+    data.paiement?.methode === "espece" &&
+    data.paiement?.statut === "a_percevoir";
 
   // "Choix libre" du destinataire (pas de numéro fixé, l'admin choisit à qui l'envoyer une fois
   // WhatsApp ouvert) — construireLienWhatsapp("", ...) produit https://wa.me/?text=..., qui
   // ouvre WhatsApp sur le sélecteur de contact plutôt qu'une conversation précise.
   const lignesArticles = [
-    ...data.articles.map((a) => `- ${a.nom} × ${a.quantite} — ${formatFCFA(a.prixUnitaire * a.quantite)}`),
+    ...data.articles.map(
+      (a) =>
+        `- ${a.nom} × ${a.quantite} — ${formatFCFA(a.prixUnitaire * a.quantite)}`,
+    ),
     ...data.articlesPersonnalises.map(
-      (a) => `- ${a.nom} × ${a.quantiteEstimee} (hors catalogue, ${a.prixPropose != null ? formatFCFA(a.prixPropose) : "prix à confirmer"})`
+      (a) =>
+        `- ${a.nom} × ${a.quantiteEstimee} (hors catalogue, ${a.prixPropose != null ? formatFCFA(a.prixPropose) : "prix à confirmer"})`,
     ),
   ].join("\n");
   const messagePartage = [
     `📦 Commande ${data.numero}`,
     "",
-    data.client ? `Client : ${data.client.nom} (${data.client.telephone})` : null,
+    data.client
+      ? `Client : ${data.client.nom} (${data.client.telephone})`
+      : null,
     `Statut : ${STATUT_COMMANDE_AFFICHE_LABELS[deriveStatutCommandeAffiche(data.statut)].label} — Paiement : ${STATUT_PAIEMENT_AFFICHE_LABELS[deriveStatutPaiementAffiche(data)].label}`,
     "",
     "Articles :",
@@ -130,12 +187,16 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
     `Majoration délai : ${formatFCFA(data.majorationDelai)}`,
     `Total : ${formatFCFA(data.total)}`,
     data.paiement?.methode ? "" : null,
-    data.paiement?.methode ? `Reçu : ${typeof window !== "undefined" ? window.location.origin : ""}/api/orders/${data.id}/recu` : null,
+    data.paiement?.methode
+      ? `Reçu : ${typeof window !== "undefined" ? window.location.origin : ""}/api/orders/${data.id}/recu`
+      : null,
   ]
     .filter((ligne) => ligne !== null)
     .join("\n");
 
-  const moyenPaiement = data.paiement?.methode ?? data.paiements[data.paiements.length - 1]?.methode;
+  const moyenPaiement =
+    data.paiement?.methode ??
+    data.paiements[data.paiements.length - 1]?.methode;
   const ticket = {
     numero: data.numero,
     createdAt: data.createdAt,
@@ -153,15 +214,22 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
     majorationDelai: data.majorationDelai,
     reduction: data.reduction,
     total: data.total,
-    paiementLabel: STATUT_PAIEMENT_AFFICHE_LABELS[deriveStatutPaiementAffiche(data)].label,
-    moyenPaiementLabel: moyenPaiement ? (MOYEN_PAIEMENT_LABELS[moyenPaiement] ?? moyenPaiement) : undefined,
+    paiementLabel:
+      STATUT_PAIEMENT_AFFICHE_LABELS[deriveStatutPaiementAffiche(data)].label,
+    versements: data.versements ?? [],
+    paiementStatut: data.paiement?.statut ?? null,
+    moyenPaiementLabel: moyenPaiement
+      ? (MOYEN_PAIEMENT_LABELS[moyenPaiement] ?? moyenPaiement)
+      : undefined,
   };
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-marine">{data.numero}</h1>
+          <h1 className="font-display text-2xl font-bold text-marine">
+            {data.numero}
+          </h1>
           <p className="font-body text-xs text-ardoise">
             Créée le {new Date(data.createdAt).toLocaleString("fr-FR")}
           </p>
@@ -171,7 +239,10 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
             statut={deriveStatutCommandeAffiche(data.statut)}
             labels={STATUT_COMMANDE_AFFICHE_LABELS}
           />
-          <StatutBadge statut={deriveStatutPaiementAffiche(data)} labels={STATUT_PAIEMENT_AFFICHE_LABELS} />
+          <StatutBadge
+            statut={deriveStatutPaiementAffiche(data)}
+            labels={STATUT_PAIEMENT_AFFICHE_LABELS}
+          />
           <a
             href={construireLienWhatsapp("", messagePartage)}
             target="_blank"
@@ -192,7 +263,10 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               onClick={() => transition.mutate("etape_suivante")}
               disabled={transition.isPending}
             >
-              Marquer {STATUT_COMMANDE_AFFICHE_LABELS[deriveStatutCommandeAffiche(prochaineEtape)].label.toLowerCase()}
+              Marquer{" "}
+              {STATUT_COMMANDE_AFFICHE_LABELS[
+                deriveStatutCommandeAffiche(prochaineEtape)
+              ].label.toLowerCase()}
             </Button>
           )}
           {peutMarquerPaye && (
@@ -201,7 +275,10 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               variant="secondary"
               disabled={transition.isPending}
               onClick={() => {
-                if (window.confirm("Marquer le paiement en espèces comme perçu ?")) transition.mutate("marquer_paye");
+                if (
+                  window.confirm("Marquer le paiement en espèces comme perçu ?")
+                )
+                  transition.mutate("marquer_paye");
               }}
             >
               Marquer payé
@@ -222,7 +299,8 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               variant="ghost"
               disabled={transition.isPending}
               onClick={() => {
-                if (window.confirm("Annuler cette commande ?")) transition.mutate("annuler");
+                if (window.confirm("Annuler cette commande ?"))
+                  transition.mutate("annuler");
               }}
             >
               Annuler
@@ -236,7 +314,7 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               onClick={() => {
                 if (
                   window.confirm(
-                    "Marquer cette commande comme remboursée ? Le virement réel doit être effectué séparément via Codees."
+                    "Marquer cette commande comme remboursée ? Le virement réel doit être effectué séparément via Codees.",
                   )
                 )
                   transition.mutate("rembourser");
@@ -246,7 +324,10 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
             </Button>
           )}
         </div>
-        {(prochaineEtape || peutMarquerPaye || peutAnnuler || peutRembourser) && (
+        {(prochaineEtape ||
+          peutMarquerPaye ||
+          peutAnnuler ||
+          peutRembourser) && (
           <textarea
             className={`mt-3 ${inputClasses}`}
             placeholder="Commentaire (facultatif)"
@@ -257,14 +338,16 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
         )}
         {transition.isError && (
           <p className="mt-2 font-body text-sm text-alerte">
-            {isAxiosError(transition.error) && transition.error.response?.data?.error
+            {isAxiosError(transition.error) &&
+            transition.error.response?.data?.error
               ? String(transition.error.response.data.error)
               : "Action impossible."}
           </p>
         )}
         {verifierPaiement.isError && (
           <p className="mt-2 font-body text-sm text-alerte">
-            {isAxiosError(verifierPaiement.error) && verifierPaiement.error.response?.data?.error
+            {isAxiosError(verifierPaiement.error) &&
+            verifierPaiement.error.response?.data?.error
               ? String(verifierPaiement.error.response.data.error)
               : "Vérification impossible."}
           </p>
@@ -273,7 +356,9 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
 
       <div className="grid gap-6 sm:grid-cols-2">
         <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-          <h2 className="font-body text-sm font-semibold text-marine">Client</h2>
+          <h2 className="font-body text-sm font-semibold text-marine">
+            Client
+          </h2>
           {data.client ? (
             <dl className="mt-2 grid grid-cols-2 gap-y-1 font-body text-sm">
               <dt className="text-ardoise">Nom</dt>
@@ -284,21 +369,30 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               <dd className="text-right text-encre">{data.client.email}</dd>
             </dl>
           ) : (
-            <p className="mt-2 font-body text-sm text-ardoise">Client introuvable.</p>
+            <p className="mt-2 font-body text-sm text-ardoise">
+              Client introuvable.
+            </p>
           )}
         </div>
 
         <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-          <h2 className="font-body text-sm font-semibold text-marine">Logistique</h2>
+          <h2 className="font-body text-sm font-semibold text-marine">
+            Logistique
+          </h2>
           <dl className="mt-2 grid grid-cols-2 gap-y-1 font-body text-sm">
             <dt className="text-ardoise">Délai</dt>
-            <dd className="text-right text-encre">{DELAI_LABELS[data.delai]?.label ?? data.delai}</dd>
+            <dd className="text-right text-encre">
+              {DELAI_LABELS[data.delai]?.label ?? data.delai}
+            </dd>
             <dt className="text-ardoise">Collecte</dt>
             <dd className="text-right text-encre">
               {formatZoneAdresse(data.adresseCollecte)}
               {data.creneauCollecte && (
                 <div className="text-xs text-ardoise">
-                  {new Date(data.creneauCollecte.date).toLocaleDateString("fr-FR")} · {data.creneauCollecte.plageHoraire}
+                  {new Date(data.creneauCollecte.date).toLocaleDateString(
+                    "fr-FR",
+                  )}{" "}
+                  · {data.creneauCollecte.plageHoraire}
                 </div>
               )}
             </dd>
@@ -307,23 +401,32 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
               {formatZoneAdresse(data.adresseLivraison)}
               {data.creneauLivraison && (
                 <div className="text-xs text-ardoise">
-                  {new Date(data.creneauLivraison.date).toLocaleDateString("fr-FR")} · {data.creneauLivraison.plageHoraire}
+                  {new Date(data.creneauLivraison.date).toLocaleDateString(
+                    "fr-FR",
+                  )}{" "}
+                  · {data.creneauLivraison.plageHoraire}
                 </div>
               )}
             </dd>
           </dl>
           {data.notesClient && (
-            <p className="mt-2 rounded-lg bg-brume p-2 font-body text-xs text-encre">Note : {data.notesClient}</p>
+            <p className="mt-2 rounded-lg bg-brume p-2 font-body text-xs text-encre">
+              Note : {data.notesClient}
+            </p>
           )}
         </div>
       </div>
 
       <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-        <h2 className="font-body text-sm font-semibold text-marine">Livreurs</h2>
+        <h2 className="font-body text-sm font-semibold text-marine">
+          Livreurs
+        </h2>
         <dl className="mt-2 grid grid-cols-2 gap-y-2 font-body text-sm">
           <dt className="text-ardoise">Collecte</dt>
           <dd className="flex items-center justify-end gap-2 text-right text-encre">
-            {data.livreurCollecte ? `${data.livreurCollecte.prenom ?? ""} ${data.livreurCollecte.nom}` : "Non assigné"}
+            {data.livreurCollecte
+              ? `${data.livreurCollecte.prenom ?? ""} ${data.livreurCollecte.nom}`
+              : "Non assigné"}
             <AssignerLivreurDialog
               orderId={id}
               orderNumero={data.numero}
@@ -333,7 +436,9 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
           </dd>
           <dt className="text-ardoise">Livraison</dt>
           <dd className="flex items-center justify-end gap-2 text-right text-encre">
-            {data.livreurLivraison ? `${data.livreurLivraison.prenom ?? ""} ${data.livreurLivraison.nom}` : "Non assigné"}
+            {data.livreurLivraison
+              ? `${data.livreurLivraison.prenom ?? ""} ${data.livreurLivraison.nom}`
+              : "Non assigné"}
             <AssignerLivreurDialog
               orderId={id}
               orderNumero={data.numero}
@@ -345,7 +450,9 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
       </div>
 
       <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-        <h2 className="font-body text-sm font-semibold text-marine">Articles</h2>
+        <h2 className="font-body text-sm font-semibold text-marine">
+          Articles
+        </h2>
         <table className="mt-2 w-full font-body text-sm">
           <tbody>
             {data.articles.map((a, i) => (
@@ -353,13 +460,21 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
                 <td className="py-1.5 text-encre">
                   {a.nom} × {a.quantite}
                 </td>
-                <td className="py-1.5 text-right font-mono">{formatFCFA(a.prixUnitaire * a.quantite)}</td>
+                <td className="py-1.5 text-right font-mono">
+                  {formatFCFA(a.prixUnitaire * a.quantite)}
+                </td>
               </tr>
             ))}
             {data.articlesPersonnalises.map((a, i) => (
-              <tr key={`p-${i}`} className="border-b border-ardoise/5 last:border-0">
+              <tr
+                key={`p-${i}`}
+                className="border-b border-ardoise/5 last:border-0"
+              >
                 <td className="py-1.5 text-encre">
-                  {a.nom} × {a.quantiteEstimee} <span className="text-xs text-ardoise">(hors catalogue, {a.statut})</span>
+                  {a.nom} × {a.quantiteEstimee}{" "}
+                  <span className="text-xs text-ardoise">
+                    (hors catalogue, {a.statut})
+                  </span>
                 </td>
                 <td className="py-1.5 text-right font-mono">
                   {a.prixPropose != null ? formatFCFA(a.prixPropose) : "—"}
@@ -372,58 +487,104 @@ export default function AdminCommandeDetailPage({ params }: { params: Promise<{ 
           <dt className="text-ardoise">Sous-total</dt>
           <dd className="text-right font-mono">{formatFCFA(data.sousTotal)}</dd>
           <dt className="text-ardoise">Livraison</dt>
-          <dd className="text-right font-mono">{formatFCFA(data.fraisLivraison)}</dd>
+          <dd className="text-right font-mono">
+            {formatFCFA(data.fraisLivraison)}
+          </dd>
           <dt className="text-ardoise">Majoration délai</dt>
-          <dd className="text-right font-mono">{formatFCFA(data.majorationDelai)}</dd>
+          <dd className="text-right font-mono">
+            {formatFCFA(data.majorationDelai)}
+          </dd>
           <dt className="font-bold text-marine">Total</dt>
-          <dd className="text-right font-mono font-bold text-marine">{formatFCFA(data.total)}</dd>
+          <dd className="text-right font-mono font-bold text-marine">
+            {formatFCFA(data.total)}
+          </dd>
         </dl>
       </div>
 
-      <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-        <h2 className="font-body text-sm font-semibold text-marine">Paiements</h2>
-        {data.paiements.length === 0 ? (
-          data.paiement?.methode === "espece" ? (
-            <div className="mt-2 flex items-center justify-between font-body text-sm">
-              <span className="text-encre">
-                {MOYEN_PAIEMENT_LABELS.espece}
-                <span className="ml-2 text-xs text-ardoise">
-                  {STATUT_PAIEMENT_LABELS[data.paiement.statut ?? ""] ?? data.paiement.statut}
+      <VersementsCard
+        orderId={id}
+        statut={data.statut}
+        total={data.total}
+        versements={data.versements ?? []}
+        paiement={data.paiement}
+      />
+
+      {/* Tentatives de paiement en ligne (Codees). Le cas espèces n'y est rappelé que s'il n'y a pas
+          de versements : sinon le bloc Versements ci-dessus fait foi. */}
+      {(data.paiements.length > 0 || !data.versements?.length) && (
+        <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
+          <h2 className="font-body text-sm font-semibold text-marine">
+            Paiements en ligne
+          </h2>
+          {data.paiements.length === 0 ? (
+            data.paiement?.methode === "espece" ? (
+              <div className="mt-2 flex items-center justify-between font-body text-sm">
+                <span className="text-encre">
+                  {MOYEN_PAIEMENT_LABELS.espece}
+                  <span className="ml-2 text-xs text-ardoise">
+                    {STATUT_PAIEMENT_LABELS[data.paiement.statut ?? ""] ??
+                      data.paiement.statut}
+                  </span>
                 </span>
-              </span>
-              <span className="font-mono">{formatFCFA(data.paiement.montant ?? 0)}</span>
-            </div>
+                <span className="font-mono">
+                  {formatFCFA(data.paiement.montant ?? 0)}
+                </span>
+              </div>
+            ) : (
+              <p className="mt-2 font-body text-sm text-ardoise">
+                Aucune tentative de paiement.
+              </p>
+            )
           ) : (
-            <p className="mt-2 font-body text-sm text-ardoise">Aucune tentative de paiement.</p>
-          )
-        ) : (
-          <table className="mt-2 w-full font-body text-sm">
-            <tbody>
-              {data.paiements.map((p) => (
-                <tr key={p.id} className="border-b border-ardoise/5 last:border-0">
-                  <td className="py-1.5 text-encre">{MOYEN_PAIEMENT_LABELS[p.methode] ?? p.methode}</td>
-                  <td className="py-1.5 text-ardoise">{STATUT_PAIEMENT_LABELS[p.statut] ?? p.statut}</td>
-                  <td className="py-1.5 text-right font-mono">{formatFCFA(p.montant)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+            <table className="mt-2 w-full font-body text-sm">
+              <tbody>
+                {data.paiements.map((p) => (
+                  <tr
+                    key={p.id}
+                    className="border-b border-ardoise/5 last:border-0"
+                  >
+                    <td className="py-1.5 text-encre">
+                      {MOYEN_PAIEMENT_LABELS[p.methode] ?? p.methode}
+                    </td>
+                    <td className="py-1.5 text-ardoise">
+                      {STATUT_PAIEMENT_LABELS[p.statut] ?? p.statut}
+                    </td>
+                    <td className="py-1.5 text-right font-mono">
+                      {formatFCFA(p.montant)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
-        <h2 className="font-body text-sm font-semibold text-marine">Historique</h2>
+        <h2 className="font-body text-sm font-semibold text-marine">
+          Historique
+        </h2>
         <ul className="mt-2 flex flex-col gap-1.5 font-body text-sm">
           {data.statusHistory
             .slice()
             .reverse()
             .map((h, i) => (
-              <li key={i} className="flex items-center justify-between border-b border-ardoise/5 pb-1.5 last:border-0">
+              <li
+                key={i}
+                className="flex items-center justify-between border-b border-ardoise/5 pb-1.5 last:border-0"
+              >
                 <span className="text-encre">
                   {STATUT_LABELS[h.statut]?.label ?? h.statut}
-                  {h.commentaire && <span className="text-xs text-ardoise"> — {h.commentaire}</span>}
+                  {h.commentaire && (
+                    <span className="text-xs text-ardoise">
+                      {" "}
+                      — {h.commentaire}
+                    </span>
+                  )}
                 </span>
-                <span className="text-xs text-ardoise">{new Date(h.date).toLocaleString("fr-FR")}</span>
+                <span className="text-xs text-ardoise">
+                  {new Date(h.date).toLocaleString("fr-FR")}
+                </span>
               </li>
             ))}
         </ul>

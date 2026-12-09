@@ -3,13 +3,20 @@ import path from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { formatFCFA } from "@/lib/utils";
 import { DELAI_LABELS, type Delai } from "@/lib/pricing-constants";
-import { MOYEN_PAIEMENT_LABELS } from "@/lib/paiement";
+import { MOYEN_PAIEMENT_LABELS, MOYEN_VERSEMENT_LABELS, soldeCommande, type VersementLike } from "@/lib/paiement";
 
 // formatFCFA() utilise le séparateur de milliers "espace fine insécable" (U+202F) de la
 // locale fr-FR, que la police WinAnsi standard de pdf-lib ne sait pas encoder — on la
 // remplace par une espace normale pour tout texte destiné au PDF.
 function formatFCFAPdf(montant: number): string {
   return formatFCFA(montant).replace(/ /g, " ");
+}
+
+// Texte libre saisi par l'admin (note de versement) : retire ce que la police WinAnsi ne sait
+// pas encoder (emoji…), qui ferait échouer toute la génération du reçu.
+const WINANSI_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+function texteWinAnsi(texte: string): string {
+  return [...texte].filter((c) => c.charCodeAt(0) <= 0xff || WINANSI_EXTRA.includes(c)).join("");
 }
 
 export interface ReceiptOrder {
@@ -23,7 +30,8 @@ export interface ReceiptOrder {
   majorationDelai: number;
   reduction: number;
   total: number;
-  paiement?: { methode?: string | null } | null;
+  paiement?: { methode?: string | null; statut?: string | null } | null;
+  versements?: VersementLike[] | null;
 }
 
 export interface ReceiptClient {
@@ -114,11 +122,47 @@ export async function genererRecuPdf(order: ReceiptOrder, client: ReceiptClient)
   page.drawText(formatFCFAPdf(order.total), { x: 460, y, size: 12, font: fontBold, color: MARINE });
   y -= 36;
 
+  // Situation du paiement : détail des versements (paiement en plusieurs fois), puis payé /
+  // reste à payer — toujours affiché pour que le client sache où il en est.
+  const versements = order.versements ?? [];
+  if (versements.length) {
+    page.drawText("Versements", { x: MARGE, y, size: 11, font: fontBold, color: MARINE });
+    y -= 18;
+    for (const v of versements) {
+      const date = v.date ? new Date(v.date).toLocaleDateString("fr-FR", { timeZone: "Africa/Douala" }) : "";
+      const moyen = MOYEN_VERSEMENT_LABELS[v.moyen ?? ""] ?? v.moyen ?? "";
+      page.drawText(`${date}  ${moyen}${v.note ? ` (${texteWinAnsi(v.note).slice(0, 50)})` : ""}`, {
+        x: MARGE,
+        y,
+        size: 10,
+        font: fontRegular,
+        color: ENCRE,
+      });
+      page.drawText(formatFCFAPdf(v.montant), { x: 460, y, size: 10, font: fontRegular, color: ENCRE });
+      y -= 16;
+    }
+    y -= 4;
+    page.drawLine({ start: { x: 360, y }, end: { x: LARGEUR_PAGE - MARGE, y }, thickness: 0.5, color: ARDOISE });
+    y -= 16;
+  }
+
+  const { paye, reste } = soldeCommande(order);
+  page.drawText("Total payé", { x: 360, y, size: 10, font: fontRegular, color: ARDOISE });
+  page.drawText(formatFCFAPdf(paye), { x: 460, y, size: 10, font: fontRegular, color: ENCRE });
+  y -= 18;
+  const couleurReste = reste > 0 ? rgb(176 / 255, 106 / 255, 0) : rgb(31 / 255, 169 / 255, 122 / 255);
+  page.drawText(reste > 0 ? "Reste à payer" : "Soldé", { x: 360, y, size: 12, font: fontBold, color: couleurReste });
+  page.drawText(formatFCFAPdf(reste), { x: 460, y, size: 12, font: fontBold, color: couleurReste });
+  y -= 32;
+
   const methodeLabel = order.paiement?.methode
     ? (MOYEN_PAIEMENT_LABELS[order.paiement.methode] ?? order.paiement.methode)
     : "—";
-  page.drawText(`Moyen de paiement : ${methodeLabel}`, { x: MARGE, y, size: 10, font: fontRegular, color: ARDOISE });
-  y -= 16;
+  // Avec des versements, le moyen de chacun est déjà listé plus haut.
+  if (!versements.length) {
+    page.drawText(`Moyen de paiement : ${methodeLabel}`, { x: MARGE, y, size: 10, font: fontRegular, color: ARDOISE });
+    y -= 16;
+  }
   page.drawText(`Formule : ${DELAI_LABELS[order.delai]?.label ?? order.delai}`, {
     x: MARGE,
     y,

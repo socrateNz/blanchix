@@ -7,6 +7,7 @@ import { isAxiosError } from "axios";
 import { ArrowLeft, Download } from "lucide-react";
 import { api } from "@/lib/axios";
 import { formatFCFA } from "@/lib/utils";
+import { soldeCommande, type VersementLike } from "@/lib/paiement";
 import { formatZoneAdresse } from "@/lib/adresse";
 import { STATUT_LABELS, type OrderStatus } from "@/lib/orderStatuses";
 import { DELAI_LABELS, type Delai } from "@/lib/pricing-constants";
@@ -37,8 +38,8 @@ interface CommandeDetail {
   fraisLivraison: number;
   majorationDelai: number;
   total: number;
-  paiement?: { methode: string | null } | null;
-  recuPdfUrl: string | null;
+  paiement?: { methode: string | null; statut?: string | null } | null;
+  versements?: VersementLike[];
   statusHistory: { statut: OrderStatus; date: string }[];
   createdAt: string;
 }
@@ -98,9 +99,10 @@ export default function SuiviDetailPage({ params }: { params: Promise<{ id: stri
                 <StatutBadge statut={data.statut} />
               </div>
 
-              {data.recuPdfUrl && (
+              {/* Reçu régénéré à la demande (même condition que /api/orders/[id]/recu). */}
+              {(data.paiement?.methode || (data.versements?.length ?? 0) > 0) && (
                 <a
-                  href={data.recuPdfUrl}
+                  href={`/api/orders/${data.id}/recu`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-4 inline-flex items-center gap-1.5 font-body text-sm font-semibold text-bleu hover:underline"
@@ -183,6 +185,22 @@ export default function SuiviDetailPage({ params }: { params: Promise<{ id: stri
                 <span>Total</span>
                 <span className="font-mono">{formatFCFA(data.total)}</span>
               </div>
+              {(() => {
+                const { paye, reste } = soldeCommande(data);
+                if (paye === 0) return null;
+                return (
+                  <div className="mt-2 flex flex-col gap-1 font-body text-sm">
+                    <div className="flex justify-between text-ardoise">
+                      <span>Déjà payé</span>
+                      <span className="font-mono">{formatFCFA(paye)}</span>
+                    </div>
+                    <div className={`flex justify-between font-semibold ${reste > 0 ? "text-attente" : "text-succes"}`}>
+                      <span>{reste > 0 ? "Reste à payer" : "Commande soldée"}</span>
+                      <span className="font-mono">{formatFCFA(reste)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </Card>
 
             <Card className="p-6">

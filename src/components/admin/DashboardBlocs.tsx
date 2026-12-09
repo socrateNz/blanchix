@@ -44,7 +44,7 @@ export function TuileKpi({ label, valeur, courant, precedent, detail }: {
   return (
     <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
       <p className="font-body text-xs font-medium text-ardoise">{label}</p>
-      <p className="mt-1.5 font-mono text-2xl font-bold text-marine">{valeur}</p>
+      <p className="mt-1.5 whitespace-nowrap font-mono text-xl font-bold text-marine xl:text-2xl">{valeur}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 font-body text-xs text-ardoise">
         {delta !== null && (
           <span className={`inline-flex items-center gap-0.5 font-semibold ${hausse ? "text-succes" : "text-alerte"}`}>
