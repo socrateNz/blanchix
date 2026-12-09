@@ -8,6 +8,8 @@ import { STATUT_COMMANDE_AFFICHE_LABELS, deriveStatutCommandeAffiche, type Order
 import { STATUT_PAIEMENT_AFFICHE_LABELS, deriveStatutPaiementAffiche } from "@/lib/paiement";
 import StatutBadge from "@/components/admin/StatutBadge";
 import { Carte, GraphiqueCA, LigneATraiter, ListeBarres, TuileKpi } from "@/components/admin/DashboardBlocs";
+import FiltrePeriode from "@/components/admin/FiltrePeriode";
+import { resoudrePeriode } from "@/lib/periodes";
 
 // Toujours calculé à la demande : un tableau de bord figé au build n'aurait aucun sens.
 export const dynamic = "force-dynamic";
@@ -21,37 +23,49 @@ const FORMAT_DATE = new Intl.DateTimeFormat("fr-FR", {
   timeZone: "Africa/Douala",
 });
 
-export default async function AdminDashboardPage() {
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const un = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const periode = resoudrePeriode({ periode: un(sp.periode), du: un(sp.du), au: un(sp.au) });
+
   await dbConnect();
-  const [d, settings] = await Promise.all([getDashboard(), getSettings()]);
+  const [d, settings] = await Promise.all([getDashboard(periode), getSettings()]);
   const delais = configDelais(settings);
-  const { courant, precedent } = d.mois;
+  const { courant, precedent } = d.totaux;
   const t = d.aTraiter;
   const totalATraiter = Object.values(t).reduce((s, l) => s + l.nombre, 0);
-  const commandes30j = d.serie30j.reduce((s, j) => s + j.commandes, 0);
-  const totalMoyens = d.parMoyen30j.reduce((s, m) => s + m.commandes, 0);
+  const commandesPeriode = d.serie.reduce((s, j) => s + j.commandes, 0);
+  const totalMoyens = d.parMoyen.reduce((s, m) => s + m.commandes, 0);
+  const sousTitre = `Période ${periode.libelle}`;
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-marine">Tableau de bord</h1>
-        <p className="font-body text-sm text-ardoise">
-          Mois en cours, comparé à la même période du mois précédent. Chiffre d&apos;affaires : commandes confirmées
-          (payées, acompte versé ou en espèces), hors annulées et remboursées. Encaissé : sommes réellement reçues
-          sur ces commandes.
-        </p>
+      <div className="flex flex-col gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-marine">Tableau de bord</h1>
+          <p className="font-body text-sm text-ardoise">
+            <span className="font-semibold text-marine first-letter:uppercase">{periode.libelle}</span>, comparé à :{" "}
+            {periode.libellePrec}. Chiffre d&apos;affaires : commandes confirmées (payées, acompte versé ou en
+            espèces), hors annulées et remboursées. Encaissé : sommes réellement reçues sur ces commandes.
+          </p>
+        </div>
+        <FiltrePeriode actuelle={periode.id} du={periode.du} au={periode.au} />
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <TuileKpi
-          label="Chiffre d'affaires du mois"
+          label="Chiffre d'affaires"
           valeur={formatFCFA(courant.ca)}
           courant={courant.ca}
           precedent={precedent.ca}
           detail={`vs ${formatFCFA(precedent.ca)}`}
         />
         <TuileKpi
-          label="Encaissé sur le mois"
+          label="Encaissé"
           valeur={formatFCFA(courant.encaisse)}
           courant={courant.encaisse}
           precedent={precedent.encaisse}
@@ -60,10 +74,10 @@ export default async function AdminDashboardPage() {
         <TuileKpi
           label="Reste à encaisser"
           valeur={formatFCFA(d.resteAEncaisser.montant)}
-          detail={`${d.resteAEncaisser.commandes} commande(s), toutes périodes`}
+          detail={`${d.resteAEncaisser.commandes} commande(s) de la période`}
         />
         <TuileKpi
-          label="Commandes du mois"
+          label="Commandes"
           valeur={String(courant.commandes)}
           courant={courant.commandes}
           precedent={precedent.commandes}
@@ -81,12 +95,10 @@ export default async function AdminDashboardPage() {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="order-2 xl:order-1 xl:col-span-2">
           <Carte
-            titre="Chiffre d'affaires par jour"
-            sousTitre={`30 derniers jours · ${commandes30j} commandes confirmées · ${formatFCFA(
-              d.serie30j.reduce((s, j) => s + j.ca, 0)
-            )}`}
+            titre={periode.granularite === "mois" ? "Chiffre d'affaires par mois" : "Chiffre d'affaires par jour"}
+            sousTitre={`${commandesPeriode} commande${commandesPeriode > 1 ? "s" : ""} confirmée${commandesPeriode > 1 ? "s" : ""} · ${formatFCFA(d.serie.reduce((s, j) => s + j.ca, 0))}`}
           >
-            <GraphiqueCA serie={d.serie30j} />
+            <GraphiqueCA serie={d.serie} granularite={periode.granularite} />
           </Carte>
         </div>
 
@@ -94,7 +106,11 @@ export default async function AdminDashboardPage() {
         <div className="order-1 xl:order-2">
           <Carte
             titre="À traiter"
-            sousTitre={totalATraiter === 0 ? "Rien en attente, tout est à jour." : "Les plus anciennes en premier."}
+            sousTitre={
+              totalATraiter === 0
+                ? "Rien en attente, tout est à jour."
+                : "En ce moment, toutes périodes confondues. Les plus anciennes en premier."
+            }
           >
             <ul>
               <LigneATraiter
@@ -135,28 +151,32 @@ export default async function AdminDashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <TuileKpi label="Commandes aujourd'hui" valeur={String(d.aujourdhui.commandes)} />
-        <TuileKpi label="Collectes aujourd'hui" valeur={String(d.aujourdhui.collectes)} />
-        <TuileKpi label="Livraisons aujourd'hui" valeur={String(d.aujourdhui.livraisons)} />
         <TuileKpi
-          label="Paiements en ligne (30 j)"
-          valeur={d.paiementsEnLigne30j.taux === null ? "—" : `${d.paiementsEnLigne30j.taux} %`}
-          detail={`${d.paiementsEnLigne30j.reussis} réussis sur ${d.paiementsEnLigne30j.tentatives}`}
+          label="Commandes reçues"
+          valeur={String(d.activite.commandes)}
+          detail="Toutes, y compris non payées"
+        />
+        <TuileKpi label="Collectes effectuées" valeur={String(d.activite.collectes)} />
+        <TuileKpi label="Livraisons effectuées" valeur={String(d.activite.livraisons)} />
+        <TuileKpi
+          label="Réussite des paiements en ligne"
+          valeur={d.paiementsEnLigne.taux === null ? "—" : `${d.paiementsEnLigne.taux} %`}
+          detail={`${d.paiementsEnLigne.reussis} réussis sur ${d.paiementsEnLigne.tentatives}`}
         />
         <TuileKpi
-          label="Nouveaux clients du mois"
+          label="Nouveaux clients"
           valeur={String(d.nouveauxClients.courant)}
           courant={d.nouveauxClients.courant}
           precedent={d.nouveauxClients.precedent}
-          detail={`${d.clientsActifs30j} clients actifs sur 30 j`}
+          detail={`${d.clientsActifs} clients actifs sur la période`}
         />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Carte titre="Articles les plus demandés" sousTitre="30 derniers jours, en nombre de pièces">
+        <Carte titre="Articles les plus demandés" sousTitre={`${sousTitre}, en nombre de pièces`}>
           <ListeBarres
             vide="Aucune commande confirmée sur la période."
-            lignes={d.topArticles30j.map((a) => ({
+            lignes={d.topArticles.map((a) => ({
               libelle: a.nom,
               valeur: a.quantite,
               affichage: `${a.quantite} pcs`,
@@ -164,10 +184,10 @@ export default async function AdminDashboardPage() {
             }))}
           />
         </Carte>
-        <Carte titre="Commandes par zone" sousTitre="30 derniers jours, zone de collecte">
+        <Carte titre="Commandes par zone" sousTitre={`${sousTitre}, zone de collecte`}>
           <ListeBarres
             vide="Aucune commande confirmée sur la période."
-            lignes={d.parZone30j.map((z) => ({
+            lignes={d.parZone.map((z) => ({
               // « Zone A : village, bilonguè, … » → « Zone A » : la liste des quartiers est trop longue ici.
               libelle: z.nom.split(":")[0].trim(),
               valeur: z.commandes,
@@ -176,18 +196,18 @@ export default async function AdminDashboardPage() {
             }))}
           />
         </Carte>
-        <Carte titre="Délais et paiements" sousTitre="30 derniers jours">
+        <Carte titre="Délais et paiements" sousTitre={sousTitre}>
           <ListeBarres
             vide="Aucune commande confirmée sur la période."
             lignes={(["standard", "express", "premium"] as Delai[]).map((delai) => {
-              const n = d.parDelai30j.find((x) => x.delai === delai)?.commandes ?? 0;
+              const n = d.parDelai.find((x) => x.delai === delai)?.commandes ?? 0;
               return { libelle: `${DELAI_LABELS[delai].label} (${delais[delai].duree})`, valeur: n, affichage: String(n) };
             })}
           />
           <div className="mt-5 border-t border-ardoise/10 pt-4">
             <ListeBarres
               vide="—"
-              lignes={d.parMoyen30j
+              lignes={d.parMoyen
                 .filter((m) => m.methode)
                 .map((m) => ({
                   libelle: MOYENS[m.methode as string] ?? String(m.methode),
@@ -201,7 +221,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       <Carte
-        titre="Dernières commandes"
+        titre="Dernières commandes de la période"
         action={
           <Link href="/admin/commandes" className="font-body text-xs font-semibold text-bleu hover:underline">
             Toutes les commandes
@@ -221,6 +241,13 @@ export default async function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody>
+              {d.dernieresCommandes.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-xs text-ardoise">
+                    Aucune commande sur cette période.
+                  </td>
+                </tr>
+              )}
               {d.dernieresCommandes.map((c) => (
                 <tr key={c.id} className="border-t border-ardoise/10">
                   <td className="py-2">

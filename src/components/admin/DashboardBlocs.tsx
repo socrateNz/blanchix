@@ -62,9 +62,13 @@ export function TuileKpi({ label, valeur, courant, precedent, detail }: {
 const FORMAT_JOUR = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 const FORMAT_JOUR_LONG = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
+const FORMAT_MOIS = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric", timeZone: "UTC" });
+const FORMAT_MOIS_LONG = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+
 function jourDe(cle: string) {
-  // cle = "AAAA-MM-JJ" (jour à Douala) — formaté en UTC pour ne jamais décaler d'un jour.
-  return new Date(`${cle}T00:00:00Z`);
+  // cle = "AAAA-MM-JJ" (jour à Douala) ou "AAAA-MM" (mois) — formaté en UTC pour ne jamais
+  // décaler d'un jour.
+  return new Date(cle.length === 7 ? `${cle}-01T00:00:00Z` : `${cle}T00:00:00Z`);
 }
 
 /** Paliers d'axe « ronds » (0 / 5 000 / 10 000…) au-dessus du maximum. */
@@ -84,7 +88,15 @@ function compact(n: number) {
 }
 
 /** Colonnes du chiffre d'affaires par jour, avec infobulle au survol/focus et vue tableau. */
-export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; commandes: number }[] }) {
+export function GraphiqueCA({
+  serie,
+  granularite = "jour",
+}: {
+  serie: { date: string; ca: number; commandes: number }[];
+  granularite?: "jour" | "mois";
+}) {
+  const court = (cle: string) => (granularite === "mois" ? FORMAT_MOIS : FORMAT_JOUR).format(jourDe(cle));
+  const long = (cle: string) => (granularite === "mois" ? FORMAT_MOIS_LONG : FORMAT_JOUR_LONG).format(jourDe(cle));
   const ticks = graduations(Math.max(...serie.map((j) => j.ca)));
   const plafond = ticks[ticks.length - 1] || 1;
   const total = serie.reduce((s, j) => s + j.ca, 0);
@@ -110,7 +122,7 @@ export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; comm
               <div
                 key={j.date}
                 tabIndex={0}
-                aria-label={`${FORMAT_JOUR_LONG.format(jourDe(j.date))} : ${formatFCFA(j.ca)}, ${j.commandes} commande(s)`}
+                aria-label={`${long(j.date)} : ${formatFCFA(j.ca)}, ${j.commandes} commande(s)`}
                 className="group relative flex h-full flex-1 items-end justify-center outline-none"
               >
                 <div
@@ -118,7 +130,7 @@ export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; comm
                   style={{ height: j.ca > 0 ? `max(2px, ${(j.ca / plafond) * 100}%)` : 0 }}
                 />
                 <div className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-marine px-2.5 py-1.5 font-body text-xs text-white shadow-lg group-hover:block group-focus:block">
-                  <p className="font-semibold capitalize">{FORMAT_JOUR_LONG.format(jourDe(j.date))}</p>
+                  <p className="font-semibold capitalize">{long(j.date)}</p>
                   <p>
                     {formatFCFA(j.ca)} · {j.commandes} commande{j.commandes > 1 ? "s" : ""}
                   </p>
@@ -128,10 +140,16 @@ export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; comm
           </div>
         </div>
       </div>
-      <div className="ml-14 mt-1.5 flex justify-between font-body text-[10px] text-ardoise">
-        <span>{FORMAT_JOUR.format(jourDe(serie[0].date))}</span>
-        <span>{FORMAT_JOUR.format(jourDe(serie[Math.floor(serie.length / 2)].date))}</span>
-        <span>{FORMAT_JOUR.format(jourDe(serie[serie.length - 1].date))}</span>
+      {/* Début / milieu / fin, sans répéter une même date (période d'un ou deux jours). */}
+      <div
+        className={`ml-14 mt-1.5 flex font-body text-[10px] text-ardoise ${
+          serie.length === 1 ? "justify-center" : "justify-between"
+        }`}
+      >
+        {[...new Set([0, Math.floor(serie.length / 2), serie.length - 1])]
+          .map((i) => (
+            <span key={i}>{court(serie[i].date)}</span>
+          ))}
       </div>
 
       <details className="mt-3 font-body text-xs text-ardoise">
@@ -139,7 +157,7 @@ export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; comm
         <table className="mt-2 w-full">
           <thead>
             <tr className="text-left">
-              <th className="py-1 font-semibold">Jour</th>
+              <th className="py-1 font-semibold">{granularite === "mois" ? "Mois" : "Jour"}</th>
               <th className="py-1 text-right font-semibold">Commandes</th>
               <th className="py-1 text-right font-semibold">Chiffre d&apos;affaires</th>
             </tr>
@@ -147,13 +165,13 @@ export function GraphiqueCA({ serie }: { serie: { date: string; ca: number; comm
           <tbody>
             {[...serie].reverse().map((j) => (
               <tr key={j.date} className="border-t border-ardoise/10 text-encre">
-                <td className="py-1 capitalize">{FORMAT_JOUR_LONG.format(jourDe(j.date))}</td>
+                <td className="py-1 capitalize">{long(j.date)}</td>
                 <td className="py-1 text-right font-mono">{j.commandes}</td>
                 <td className="py-1 text-right font-mono">{formatFCFA(j.ca)}</td>
               </tr>
             ))}
             <tr className="border-t border-ardoise/20 font-semibold text-marine">
-              <td className="py-1">Total 30 jours</td>
+              <td className="py-1">Total de la période</td>
               <td className="py-1 text-right font-mono">{serie.reduce((s, j) => s + j.commandes, 0)}</td>
               <td className="py-1 text-right font-mono">{formatFCFA(total)}</td>
             </tr>

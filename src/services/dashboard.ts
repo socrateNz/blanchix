@@ -2,26 +2,13 @@ import Order from "@/models/Order";
 import Payment from "@/models/Payment";
 import User from "@/models/User";
 import { STATUTS_PAYES } from "@/services/kpis";
+import { cleJourDouala, type Periode } from "@/lib/periodes";
 
 // Le Cameroun est à UTC+1 toute l'année (pas d'heure d'été) : bornes de jour/mois calculées sur
 // ce décalage fixe plutôt que sur le fuseau du processus Node, qui peut différer (PC de dev, CI).
 const FUSEAU = "Africa/Douala";
 const DECALAGE_MS = 60 * 60 * 1000;
 const JOUR_MS = 24 * 60 * 60 * 1000;
-
-function partiesDouala(date: Date) {
-  const t = new Date(date.getTime() + DECALAGE_MS);
-  return { annee: t.getUTCFullYear(), mois: t.getUTCMonth(), jour: t.getUTCDate() };
-}
-
-function debutDouala(annee: number, mois: number, jour: number) {
-  return new Date(Date.UTC(annee, mois, jour) - DECALAGE_MS);
-}
-
-function cleJour(date: Date) {
-  const { annee, mois, jour } = partiesDouala(date);
-  return `${annee}-${String(mois + 1).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
-}
 
 // Commandes "confirmées" (payées, ou espèces confirmées) : base du chiffre d'affaires, même
 // définition que le KPI historique (src/services/kpis.ts).
@@ -69,19 +56,15 @@ async function aTraiter(filtre: Record<string, unknown>) {
 }
 
 /** Données du tableau de bord admin (section 12.1), toutes calculées à la demande. */
-export async function getDashboard() {
+export async function getDashboard(periode: Periode) {
   const maintenant = new Date();
-  const { annee, mois, jour } = partiesDouala(maintenant);
-  const debutJour = debutDouala(annee, mois, jour);
-  const finJour = new Date(debutJour.getTime() + JOUR_MS);
-  const debutMois = debutDouala(annee, mois, 1);
-  // Comparaison à durée égale : du 1er du mois précédent jusqu'au même moment du mois.
-  const debutMoisPrec = debutDouala(annee, mois - 1, 1);
-  const finMoisPrec = new Date(Math.min(debutMois.getTime(), debutMoisPrec.getTime() + (maintenant.getTime() - debutMois.getTime())));
-  const debut30j = debutDouala(annee, mois, jour - 29);
+  const { debut, fin, debutPrec, finPrec } = periode;
   const ilYaUneHeure = new Date(maintenant.getTime() - DECALAGE_MS);
+  const dansPeriode = { $gte: debut, $lt: fin };
 
-  const recent = { ...confirmee, createdAt: { $gte: debut30j } };
+  // Toutes les données filtrées sur la période choisie, sauf « À traiter » (tâches en cours,
+  // indépendantes de la période).
+  const recent = { ...confirmee, createdAt: dansPeriode };
 
   const [
     moisCourant,
@@ -106,31 +89,37 @@ export async function getDashboard() {
     parMoyen,
     dernieres,
   ] = await Promise.all([
-    totauxPeriode(debutMois, finJour),
-    totauxPeriode(debutMoisPrec, finMoisPrec),
-    User.countDocuments({ role: "client", createdAt: { $gte: debutMois } }),
-    User.countDocuments({ role: "client", createdAt: { $gte: debutMoisPrec, $lt: finMoisPrec } }),
-    Order.distinct("client", { createdAt: { $gte: debut30j } }),
-    Order.countDocuments({ createdAt: { $gte: debutJour, $lt: finJour } }),
-    Order.countDocuments({ statusHistory: { $elemMatch: { statut: "COLLECTEE", date: { $gte: debutJour, $lt: finJour } } } }),
-    Order.countDocuments({ statusHistory: { $elemMatch: { statut: "LIVREE", date: { $gte: debutJour, $lt: finJour } } } }),
+    totauxPeriode(debut, fin),
+    totauxPeriode(debutPrec, finPrec),
+    User.countDocuments({ role: "client", createdAt: dansPeriode }),
+    User.countDocuments({ role: "client", createdAt: { $gte: debutPrec, $lt: finPrec } }),
+    Order.distinct("client", { createdAt: dansPeriode }),
+    Order.countDocuments({ createdAt: dansPeriode }),
+    Order.countDocuments({ statusHistory: { $elemMatch: { statut: "COLLECTEE", date: dansPeriode } } }),
+    Order.countDocuments({ statusHistory: { $elemMatch: { statut: "LIVREE", date: dansPeriode } } }),
     Order.aggregate<{ _id: string; ca: number; commandes: number }>([
       { $match: recent },
       {
         $group: {
-          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: FUSEAU } },
+          _id: {
+            $dateToString: {
+              format: periode.granularite === "mois" ? "%Y-%m" : "%Y-%m-%d",
+              date: "$createdAt",
+              timezone: FUSEAU,
+            },
+          },
           ca: { $sum: "$total" },
           commandes: { $sum: 1 },
         },
       },
     ]),
     Payment.aggregate<{ _id: string; n: number }>([
-      { $match: { createdAt: { $gte: debut30j }, statut: { $in: ["reussi", "echoue", "expire"] } } },
+      { $match: { createdAt: dansPeriode, statut: { $in: ["reussi", "echoue", "expire"] } } },
       { $group: { _id: "$statut", n: { $sum: 1 } } },
     ]),
-    // Reste à encaisser sur toutes les commandes confirmées (espèces à percevoir, acomptes…).
+    // Reste à encaisser sur les commandes de la période (espèces à percevoir, acomptes…).
     Order.aggregate<{ montant: number; commandes: number }>([
-      { $match: { ...confirmee, "paiement.statut": { $ne: "rembourse" } } },
+      { $match: { ...recent, "paiement.statut": { $ne: "rembourse" } } },
       { $project: { reste: { $subtract: ["$total", MONTANT_ENCAISSE] } } },
       { $match: { reste: { $gt: 0 } } },
       { $group: { _id: null, montant: { $sum: "$reste" }, commandes: { $sum: 1 } } },
@@ -169,14 +158,18 @@ export async function getDashboard() {
       { $match: recent },
       { $group: { _id: "$paiement.methode", commandes: { $sum: 1 } } },
     ]),
-    Order.find().sort({ createdAt: -1 }).limit(8).populate("client", "nom").select("numero statut total createdAt client paiement").lean(),
+    Order.find({ createdAt: dansPeriode }).sort({ createdAt: -1 }).limit(8).populate("client", "nom").select("numero statut total createdAt client paiement").lean(),
   ]);
 
-  // Série continue sur 30 jours : les jours sans commande valent 0 (pas de trou dans le graphique).
+  // Série continue sur la période : les jours (ou mois) sans commande valent 0, pas de trou.
   const indexJours = new Map(parJour.map((j) => [j._id, j]));
-  const serie = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date(debut30j.getTime() + i * JOUR_MS);
-    const cle = cleJour(date);
+  const cles: string[] = [];
+  for (let t = debut.getTime(); t < fin.getTime(); t += JOUR_MS) {
+    const cle = cleJourDouala(new Date(t));
+    const c = periode.granularite === "mois" ? cle.slice(0, 7) : cle;
+    if (cles[cles.length - 1] !== c) cles.push(c);
+  }
+  const serie = cles.map((cle) => {
     const j = indexJours.get(cle);
     return { date: cle, ca: j?.ca ?? 0, commandes: j?.commandes ?? 0 };
   });
@@ -185,22 +178,22 @@ export async function getDashboard() {
   const tentativesTerminees = (enLigne.reussi ?? 0) + (enLigne.echoue ?? 0) + (enLigne.expire ?? 0);
 
   return {
-    mois: { courant: moisCourant, precedent: moisPrecedent },
+    totaux: { courant: moisCourant, precedent: moisPrecedent },
     nouveauxClients: { courant: nouveauxClients, precedent: nouveauxClientsPrec },
-    clientsActifs30j: clientsActifs.length,
-    aujourdhui: { commandes: commandesDuJour, collectes: collectesDuJour, livraisons: livraisonsDuJour },
-    serie30j: serie,
-    paiementsEnLigne30j: {
+    clientsActifs: clientsActifs.length,
+    activite: { commandes: commandesDuJour, collectes: collectesDuJour, livraisons: livraisonsDuJour },
+    serie,
+    paiementsEnLigne: {
       reussis: enLigne.reussi ?? 0,
       tentatives: tentativesTerminees,
       taux: tentativesTerminees ? Math.round(((enLigne.reussi ?? 0) / tentativesTerminees) * 100) : null,
     },
     resteAEncaisser: { montant: especes[0]?.montant ?? 0, commandes: especes[0]?.commandes ?? 0 },
     aTraiter: { paiementsEnAttente, collectesSansLivreur, livraisonsSansLivreur, prixAProposer, incidents },
-    topArticles30j: topArticles.map((a) => ({ nom: a._id, quantite: a.quantite, ca: a.ca })),
-    parZone30j: parZone.map((z) => ({ nom: z._id ?? "—", commandes: z.commandes, ca: z.ca })),
-    parDelai30j: parDelai.map((d) => ({ delai: d._id, commandes: d.commandes })),
-    parMoyen30j: parMoyen.map((m) => ({ methode: m._id, commandes: m.commandes })),
+    topArticles: topArticles.map((a) => ({ nom: a._id, quantite: a.quantite, ca: a.ca })),
+    parZone: parZone.map((z) => ({ nom: z._id ?? "—", commandes: z.commandes, ca: z.ca })),
+    parDelai: parDelai.map((d) => ({ delai: d._id, commandes: d.commandes })),
+    parMoyen: parMoyen.map((m) => ({ methode: m._id, commandes: m.commandes })),
     dernieresCommandes: dernieres.map((o) => ({
       id: String(o._id),
       numero: o.numero,
