@@ -3,6 +3,7 @@ import { dbConnect } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/apiAuth";
 import { STATUTS_BRUTS_PAR_AFFICHAGE_COMMANDE, type StatutCommandeAffiche } from "@/lib/orderStatuses";
 import Order from "@/models/Order";
+import { soldeCommande } from "@/lib/paiement";
 import User from "@/models/User";
 
 function echapperRegex(texte: string) {
@@ -63,6 +64,8 @@ export async function GET(request: NextRequest) {
       livreurCollecte: o.livreurCollecte,
       livreurLivraison: o.livreurLivraison,
       paiement: o.paiement ? { methode: o.paiement.methode, statut: o.paiement.statut } : null,
+      // Payé / reste à payer, pour l'encaissement rapide depuis le tableau.
+      ...soldeCommande(o),
     })),
   });
 }

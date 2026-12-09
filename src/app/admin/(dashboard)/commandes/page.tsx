@@ -19,6 +19,7 @@ import Button from "@/components/ui/Button";
 import StatutBadge from "@/components/admin/StatutBadge";
 import CommandeActionsMenu from "@/components/admin/CommandeActionsMenu";
 import ActualiserPaiementButton from "@/components/admin/ActualiserPaiementButton";
+import EncaisserDialog from "@/components/admin/EncaisserDialog";
 
 interface Commande {
   id: string;
@@ -31,6 +32,8 @@ interface Commande {
   livreurCollecte: { nom: string; prenom?: string } | null;
   livreurLivraison: { nom: string; prenom?: string } | null;
   paiement: { methode: string | null; statut: string | null } | null;
+  paye: number;
+  reste: number;
 }
 
 export default function AdminCommandesPage() {
@@ -154,7 +157,15 @@ export default function AdminCommandesPage() {
                         labels={STATUT_PAIEMENT_AFFICHE_LABELS}
                       />
                     </td>
-                    <td className="px-4 py-3 text-right font-mono">{formatFCFA(c.total)}</td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      {formatFCFA(c.total)}
+                      {/* Acompte versé : le reste dû, visible sans ouvrir la commande. */}
+                      {c.paye > 0 && c.reste > 0 && (
+                        <span className="block font-body text-[11px] font-semibold text-attente">
+                          reste {formatFCFA(c.reste)}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-xs text-ardoise">
                       {new Date(c.createdAt).toLocaleString("fr-FR")}
                     </td>
@@ -168,6 +179,15 @@ export default function AdminCommandesPage() {
                         >
                           <Eye className="h-4 w-4" />
                         </Link>
+                        <EncaisserDialog
+                          orderId={c.id}
+                          orderNumero={c.numero}
+                          statut={c.statut}
+                          paiementStatut={c.paiement?.statut ?? null}
+                          total={c.total}
+                          paye={c.paye}
+                          reste={c.reste}
+                        />
                         <ActualiserPaiementButton orderId={c.id} orderNumero={c.numero} />
                         <CommandeActionsMenu
                           orderId={c.id}

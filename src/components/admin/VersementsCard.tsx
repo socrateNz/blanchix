@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Trash2 } from "lucide-react";
@@ -8,7 +8,7 @@ import { api } from "@/lib/axios";
 import { formatFCFA } from "@/lib/utils";
 import { MOYEN_VERSEMENT_LABELS, soldeCommande, type VersementLike } from "@/lib/paiement";
 import Button from "@/components/ui/Button";
-import { inputClasses } from "@/components/ui/Field";
+import FormulaireVersement from "@/components/admin/FormulaireVersement";
 
 export interface VersementAdmin extends VersementLike {
   _id: string;
@@ -51,26 +51,11 @@ export default function VersementsCard({
   const peutAjouter = !fermee && reste > 0;
 
   const [ouvert, setOuvert] = useState(false);
-  const [montant, setMontant] = useState("");
-  const [moyen, setMoyen] = useState("espece");
-  const [note, setNote] = useState("");
 
-  const rafraichir = () => queryClient.invalidateQueries({ queryKey: ["admin-commande", orderId] });
-
-  const ajout = useMutation({
-    mutationFn: async () => {
-      await api.post(`/admin/orders/${orderId}/versements`, {
-        montant: Number(montant),
-        moyen,
-        note: note.trim() || undefined,
-      });
-    },
-    onSuccess: () => {
-      setOuvert(false);
-      setNote("");
-      rafraichir();
-    },
-  });
+  const rafraichir = () => {
+    queryClient.invalidateQueries({ queryKey: ["admin-commande", orderId] });
+    queryClient.invalidateQueries({ queryKey: ["admin-commandes"] });
+  };
 
   const suppression = useMutation({
     mutationFn: async (versementId: string) => {
@@ -80,23 +65,12 @@ export default function VersementsCard({
     onError: (err) => window.alert(messageErreur(err, "Suppression impossible.")),
   });
 
-  function ouvrir() {
-    setMontant(String(reste));
-    ajout.reset();
-    setOuvert(true);
-  }
-
-  function valider(e: FormEvent) {
-    e.preventDefault();
-    ajout.mutate();
-  }
-
   return (
     <div className="rounded-2xl border border-marine/12 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-body text-sm font-semibold text-marine">Versements</h2>
         {peutAjouter && !ouvert && (
-          <Button type="button" variant="secondary" className="px-3! py-1.5! text-xs" onClick={ouvrir}>
+          <Button type="button" variant="secondary" className="px-3! py-1.5! text-xs" onClick={() => setOuvert(true)}>
             Enregistrer un versement
           </Button>
         )}
@@ -154,57 +128,14 @@ export default function VersementsCard({
       )}
 
       {ouvert && (
-        <form onSubmit={valider} className="mt-4 flex flex-col gap-3 rounded-xl bg-brume p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="font-body text-xs font-semibold text-marine">Montant reçu (FCFA)</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={reste}
-                step={1}
-                required
-                value={montant}
-                onChange={(e) => setMontant(e.target.value)}
-                className={`mt-1 ${inputClasses} bg-white`}
-              />
-              <span className="mt-1 block font-body text-[11px] text-ardoise">Reste à payer : {formatFCFA(reste)}</span>
-            </label>
-            <label className="block">
-              <span className="font-body text-xs font-semibold text-marine">Moyen</span>
-              <select value={moyen} onChange={(e) => setMoyen(e.target.value)} className={`mt-1 ${inputClasses} bg-white`}>
-                {Object.entries(MOYEN_VERSEMENT_LABELS).map(([valeur, label]) => (
-                  <option key={valeur} value={valeur}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label className="block">
-            <span className="font-body text-xs font-semibold text-marine">Note (facultatif)</span>
-            <input
-              type="text"
-              maxLength={200}
-              placeholder="Ex. Acompte versé au coursier à la collecte"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className={`mt-1 ${inputClasses} bg-white`}
-            />
-          </label>
-          {ajout.isError && (
-            <p className="font-body text-xs text-alerte">{messageErreur(ajout.error, "Enregistrement impossible.")}</p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" className="px-4! py-2!" onClick={() => setOuvert(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" className="px-4! py-2!" disabled={ajout.isPending}>
-              Enregistrer
-            </Button>
-          </div>
-        </form>
+        <div className="mt-4 rounded-xl bg-brume p-3">
+          <FormulaireVersement
+            orderId={orderId}
+            reste={reste}
+            onFini={() => setOuvert(false)}
+            onAnnuler={() => setOuvert(false)}
+          />
+        </div>
       )}
     </div>
   );
