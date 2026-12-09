@@ -95,6 +95,7 @@ export default async function AdminDashboardPage({
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="order-2 xl:order-1 xl:col-span-2">
           <Carte
+            className="flex h-full flex-col"
             titre={periode.granularite === "mois" ? "Chiffre d'affaires par mois" : "Chiffre d'affaires par jour"}
             sousTitre={`${commandesPeriode} commande${commandesPeriode > 1 ? "s" : ""} confirmée${commandesPeriode > 1 ? "s" : ""} · ${formatFCFA(d.serie.reduce((s, j) => s + j.ca, 0))}`}
           >
@@ -105,6 +106,7 @@ export default async function AdminDashboardPage({
         {/* En premier sur mobile : c'est le bloc sur lequel on agit. */}
         <div className="order-1 xl:order-2">
           <Carte
+            className="h-full"
             titre="À traiter"
             sousTitre={
               totalATraiter === 0

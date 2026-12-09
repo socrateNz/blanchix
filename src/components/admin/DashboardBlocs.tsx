@@ -6,14 +6,15 @@ import { formatFCFA } from "@/lib/utils";
 // script de la compétence dataviz : contraste ≥ 3:1 sur fond blanc) ; les textes restent dans
 // les couleurs de texte (marine/ardoise), jamais dans la couleur des barres.
 
-export function Carte({ titre, sousTitre, action, children }: {
+export function Carte({ titre, sousTitre, action, children, className = "" }: {
   titre: string;
   sousTitre?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <section className="rounded-2xl border border-marine/12 bg-white p-5 shadow-sm">
+    <section className={`rounded-2xl border border-marine/12 bg-white p-5 shadow-sm ${className}`}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-base font-bold text-marine">{titre}</h2>
@@ -102,18 +103,19 @@ export function GraphiqueCA({
   const total = serie.reduce((s, j) => s + j.ca, 0);
 
   return (
-    <div>
+    // Remplit la hauteur de sa carte (alignée sur la carte voisine) ; zone de tracé de 12 rem minimum.
+    <div className="flex flex-1 flex-col">
       {/* mt-5 : place pour la graduation du haut, centrée sur sa ligne et donc à moitié au-dessus. */}
-      <div className="mt-5 flex gap-2">
+      <div className="mt-5 flex min-h-48 flex-1 gap-2">
         {/* Axe des valeurs */}
-        <div className="relative h-48 w-12 shrink-0 font-mono text-[10px] text-ardoise">
+        <div className="relative w-12 shrink-0 font-mono text-[10px] text-ardoise">
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 -translate-y-1/2" style={{ bottom: `${(t / plafond) * 100}%` }}>
               {compact(t)}
             </span>
           ))}
         </div>
-        <div className="relative h-48 flex-1">
+        <div className="relative flex-1">
           {ticks.map((t) => (
             <div key={t} className="absolute inset-x-0 border-t border-ardoise/10" style={{ bottom: `${(t / plafond) * 100}%` }} />
           ))}
